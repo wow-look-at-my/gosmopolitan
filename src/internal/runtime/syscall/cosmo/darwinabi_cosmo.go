@@ -345,6 +345,10 @@ const (
 	linuxTCXONC = 0x540a
 	linuxTCFLSH = 0x540b
 
+	// A signal for the foreground group of a pty, sent from its master.
+	linuxTIOCSIG = 0x40045436
+	appleTIOCSIG = 0x2000745f
+
 	// Descriptor flags as ioctl requests. Apple serves each through fcntl.
 	linuxFIONBIO  = 0x5421
 	linuxFIONCLEX = 0x5450
@@ -360,6 +364,19 @@ func DarwinQueueSelector(linux uintptr) (uintptr, bool) {
 		return 0, false
 	}
 	return linux + 1, true
+}
+
+// DarwinPtySignal maps the signal a Linux TIOCSIG names to Apple's number.
+//
+//go:nosplit
+func DarwinPtySignal(linux uintptr) (uintptr, bool) {
+	switch linux {
+	case 2, 3:
+		return linux, true
+	case 20:
+		return 18, true
+	}
+	return 0, false
 }
 
 // DarwinFlowAction maps the action a Linux TCXONC names to the Apple's tcflow

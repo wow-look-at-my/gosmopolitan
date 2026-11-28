@@ -195,6 +195,34 @@ func devPtsHostPath(name string) ([]byte, bool) {
 	return host[:length+1], true
 }
 
+const (
+	linuxTIOCGPTN    = 0x80045430
+	linuxTIOCGPTPEER = 0x5441
+)
+
+// ptyPeerTrap reports whether a syscall is Linux's TIOCGPTPEER on a macOS host.
+//
+//go:nosplit
+func ptyPeerTrap(trap, request uintptr) bool {
+	return trap == SYS_IOCTL && uint32(request) == linuxTIOCGPTPEER && cosmo.Darwin()
+}
+
+// ptyPeer serves TIOCGPTPEER: it opens the slave of the pty behind master
+// with the caller's open flags. Apple has no such request. This asks for the
+// number of the pty and opens the name that the number stands for.
+func ptyPeer(master, flags uintptr) (r1, r2 uintptr, err Errno) {
+	var number uint32
+	if _, _, failure := hostSyscall6(SYS_IOCTL, master, linuxTIOCGPTN, uintptr(unsafe.Pointer(&number)), 0, 0, 0); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	var name [32]byte
+	if cosmo.DarwinPtyPath(name[:len(name)-1], number) == 0 {
+		return ^uintptr(0), 0, EIO
+	}
+	dirfd := _AT_FDCWD
+	return hostSyscall6(SYS_OPENAT, uintptr(dirfd), uintptr(unsafe.Pointer(&name[0])), flags, 0, 0, 0)
+}
+
 // procAtoi reads a decimal number with no sign and no leading zero, the way
 // a pid or a pty number is written in a path.
 func procAtoi(text string) (int, bool) {

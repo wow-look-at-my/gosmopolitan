@@ -77,6 +77,9 @@ func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno) {
 	if darwinPollTrap(trap) {
 		return darwinPollSyscall(a1, a2, a3)
 	}
+	if ptyPeerTrap(trap, a2) {
+		return ptyPeer(a1, a3)
+	}
 	if hostPathTrap(trap, a1, a2) {
 		if r1, r2, err, served := hostPathSyscall(trap, a1, a2, a3, 0, 0, 0); served {
 			return r1, r2, err
@@ -123,6 +126,9 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 	}
 	if darwinPollTrap(trap) {
 		return darwinPollSyscall(a1, a2, a3)
+	}
+	if ptyPeerTrap(trap, a2) {
+		return ptyPeer(a1, a3)
 	}
 	if hostPathTrap(trap, a1, a2) {
 		if r1, r2, err, served := hostPathSyscall(trap, a1, a2, a3, a4, a5, a6); served {

@@ -250,8 +250,11 @@ const (
 	linuxFIOCLEX  = 0x5451
 
 	linuxTCIOFLUSH = 2
-	linuxTCOOFF    = 0
-	linuxTCOON     = 1
+
+	ptySignalRequest = 0x40045436 // TIOCSIG
+	ptyPeerRequest   = 0x5441     // TIOCGPTPEER
+	linuxTCOOFF      = 0
+	linuxTCOON       = 1
 )
 
 // fdFlags reads one set of descriptor flags with fcntl.
@@ -292,6 +295,23 @@ func checkTtyControl() {
 	s.do("TIOCPKT off", syscall.Ioctl(mfd, linuxTIOCPKT, uintptr(unsafe.Pointer(&off))))
 	if err := syscall.Ioctl(sfd, linuxTCFLSH, 3); err != syscall.EINVAL {
 		s.do("TCFLSH of no queue", fmt.Errorf("got %v, want EINVAL", err))
+	}
+
+	// No process has this pty as its terminal, so the signal reaches nobody.
+	s.do("TIOCSIG", syscall.Ioctl(mfd, ptySignalRequest, uintptr(syscall.SIGINT)))
+	if err := syscall.Ioctl(mfd, ptySignalRequest, uintptr(syscall.SIGKILL)); err != syscall.EINVAL {
+		s.do("TIOCSIG with SIGKILL", fmt.Errorf("got %v, want EINVAL", err))
+	}
+	peer, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(mfd), ptyPeerRequest, uintptr(syscall.O_RDWR|syscall.O_NOCTTY))
+	if errno != 0 {
+		s.do("TIOCGPTPEER", errno)
+	} else {
+		var peerStat, slaveStat syscall.Stat_t
+		if s.do("fstat the peer", syscall.Fstat(int(peer), &peerStat)) && s.do("fstat the slave", syscall.Fstat(sfd, &slaveStat)) &&
+			peerStat.Rdev != slaveStat.Rdev {
+			s.do("TIOCGPTPEER", fmt.Errorf("the peer is device %#x and the slave is device %#x", peerStat.Rdev, slaveStat.Rdev))
+		}
+		syscall.Close(int(peer))
 	}
 
 	// A line typed at the master waits at the slave until a flush drops it.

@@ -107,7 +107,7 @@ A pty opens as it does on Linux. `TIOCSPTLCK` with a zero is Apple's grant and u
 These control requests are served as well. The runtimeprobe `ttyctl` check runs the first a couple of rows on a pty and a pipe.
 
 ```
-TCFLSH TCSBRK TCXONC TIOCOUTQ TIOCEXCL TIOCNXCL TIOCPKT
+TCFLSH TCSBRK TCXONC TIOCOUTQ TIOCEXCL TIOCNXCL TIOCPKT TIOCSIG TIOCGPTPEER
 FIONBIO FIOCLEX FIONCLEX
 TIOCSTI TIOCSBRK TIOCCBRK TIOCMGET TIOCMSET TIOCMBIS TIOCMBIC
 ```

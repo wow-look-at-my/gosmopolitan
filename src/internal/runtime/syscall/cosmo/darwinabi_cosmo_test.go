@@ -260,6 +260,27 @@ func TestDarwinQueueSelector(t *testing.T) {
 	}
 }
 
+func TestDarwinPtySignal(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		linux, apple uintptr
+	}{
+		{"SIGINT", 2, 2},
+		{"SIGQUIT", 3, 3},
+		{"SIGTSTP", 20, 18},
+	} {
+		got, ok := cosmo.DarwinPtySignal(tc.linux)
+		if !ok || got != tc.apple {
+			t.Errorf("%s: %d -> %d, %v, want %d", tc.name, tc.linux, got, ok, tc.apple)
+		}
+	}
+	for _, refused := range []uintptr{0, 1, 9, 15, 18, 28} {
+		if got, ok := cosmo.DarwinPtySignal(refused); ok {
+			t.Errorf("Linux refuses signal %d on a pty, but it maps to %d", refused, got)
+		}
+	}
+}
+
 func TestDarwinFlowAction(t *testing.T) {
 	for linux, apple := range []uintptr{1, 2, 3, 4} {
 		got, ok := cosmo.DarwinFlowAction(uintptr(linux))

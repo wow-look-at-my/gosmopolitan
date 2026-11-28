@@ -213,6 +213,12 @@ func darwinIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 			return darwinCall(darwinFns.Tcsendbreak, fd, 0, 0, 0, 0, 0)
 		}
 		return darwinCall(darwinFns.Tcdrain, fd, 0, 0, 0, 0, 0)
+	case linuxTIOCSIG:
+		signal, ok := DarwinPtySignal(arg)
+		if !ok {
+			return ^uintptr(0), 0, darwinEINVAL
+		}
+		return darwinCallVariadic1(darwinFns.Ioctl, fd, appleTIOCSIG, signal)
 	case linuxFIOCLEX:
 		return darwinCallVariadic1(darwinFns.Fcntl, fd, fcntlF_SETFD, fdCLOEXEC)
 	case linuxFIONCLEX:
