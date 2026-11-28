@@ -17,16 +17,16 @@ import (
 const procPipeInline = 8192
 
 // procOpen opens a node for reading and reports the descriptor.
-func procOpen(node procNode, flags int) (int, Errno) {
+func procOpen(node procNode, name string, flags int) (int, Errno) {
 	if flags&O_ACCMODE != O_RDONLY {
 		return -1, EACCES
 	}
 	switch node.kind {
 	case procKindDir:
-		return procOpenDir(node, flags)
+		return procOpenDir(node, name, flags)
 	case procKindLink:
 		if node.inside != nil {
-			return procOpenDir(*node.inside, flags)
+			return procOpenDir(*node.inside, name, flags)
 		}
 		target, failure := node.link()
 		if failure != 0 {
@@ -146,7 +146,9 @@ func procStat(host procHost, node procNode, follow bool, stat *Stat_t) Errno {
 
 // procDirState is one open /proc directory: its entries and how far a reader is.
 type procDirState struct {
-	node  procNode
+	node procNode
+	// path is the directory's own path, which a path relative to the descriptor starts from.
+	path  string
 	names []string
 	next  int
 	// dev and ino name the descriptor that stands for the directory.
@@ -177,7 +179,7 @@ func procDirPublish() {
 // procOpenDir opens a directory of /proc. No host file holds its entries. A
 // descriptor of the null device stands for it, and procDirSyscall answers
 // what a reader asks of that descriptor.
-func procOpenDir(node procNode, flags int) (int, Errno) {
+func procOpenDir(node procNode, name string, flags int) (int, Errno) {
 	names, failure := node.names()
 	if failure != 0 {
 		return -1, failure
@@ -195,7 +197,10 @@ func procOpenDir(node procNode, flags int) (int, Errno) {
 	if procDirs.open == nil {
 		procDirs.open = make(map[int]*procDirState)
 	}
-	procDirs.open[fd] = &procDirState{node: node, names: names, dev: stat.Dev, ino: stat.Ino}
+	for len(name) > len(procRoot) && name[len(name)-1] == '/' {
+		name = name[:len(name)-1]
+	}
+	procDirs.open[fd] = &procDirState{node: node, path: name, names: names, dev: stat.Dev, ino: stat.Ino}
 	procDirPublish()
 	procDirs.Unlock()
 	return fd, 0
@@ -210,6 +215,13 @@ func procDirTrap(trap, fd uintptr) bool {
 	default:
 		return false
 	}
+	return procDirFd(fd)
+}
+
+// procDirFd reports whether fd stands for an open /proc directory.
+//
+//go:nosplit
+func procDirFd(fd uintptr) bool {
 	list := (*[]int32)(atomic.LoadPointer(&procDirFds))
 	if list == nil {
 		return false

@@ -195,6 +195,101 @@ func TestProcDirectories(t *testing.T) {
 	}
 }
 
+// TestProcOpenDirectory walks one open /proc directory the way os.ReadDir
+// does. Read the records, then ask about each entry by a path relative to
+// the descriptor.
+func TestProcOpenDirectory(t *testing.T) {
+	fd, failure := syscall.ProcOpenForTest(procHost, "/proc/self/", syscall.O_RDONLY|syscall.O_DIRECTORY)
+	if failure != 0 {
+		t.Fatalf("open /proc/self: %v", failure)
+	}
+	if !syscall.ProcDirTrapForTest(fd) {
+		t.Fatal("the descriptor of an open /proc directory is not trapped")
+	}
+	if syscall.ProcDirTrapForTest(fd + 1000) {
+		t.Error("a descriptor this package never opened is trapped")
+	}
+
+	buf := make([]byte, 4096)
+	count, failure, served := syscall.ProcDirReadForTest(fd, buf)
+	if !served || failure != 0 || count == 0 {
+		t.Fatalf("getdents64: %d bytes, %v, served %v", count, failure, served)
+	}
+	if count, failure, _ := syscall.ProcDirReadForTest(fd, buf); count != 0 || failure != 0 {
+		t.Errorf("a second read past the last entry: %d bytes, %v, want the end", count, failure)
+	}
+	if failure, served := syscall.ProcDirRewindForTest(fd); failure != 0 || !served {
+		t.Errorf("a seek to the start: %v, served %v", failure, served)
+	}
+	if again, _, _ := syscall.ProcDirReadForTest(fd, buf); again != count {
+		t.Errorf("a read after the rewind gave %d bytes, want %d again", again, count)
+	}
+
+	for name, want := range map[string]string{
+		"stat": "/proc/self/stat", "fd/5": "/proc/self/fd/5", "": "/proc/self", "/etc/hosts": "/etc/hosts",
+	} {
+		got, ok := syscall.ProcDirPathForTest(fd, name)
+		if !ok || got != want {
+			t.Errorf("%q against the directory = %q, %v, want %q", name, got, ok, want)
+		}
+	}
+	if _, ok := syscall.ProcDirPathForTest(fd+1000, "stat"); ok {
+		t.Error("a relative path against a descriptor that is no /proc directory was resolved")
+	}
+
+	// A file is a pipe that ends, and a seek on it fails.
+	file, failure := syscall.ProcOpenForTest(procHost, "/proc/self/comm", syscall.O_RDONLY)
+	if failure != 0 {
+		t.Fatalf("open /proc/self/comm: %v", failure)
+	}
+	text := make([]byte, 64)
+	if got, err := syscall.Read(file, text); err != nil || string(text[:got]) != "a-name-of-twent\n" {
+		t.Errorf("read comm: %q, %v", text[:max(got, 0)], err)
+	}
+	if got, err := syscall.Read(file, text); got != 0 || err != nil {
+		t.Errorf("a read past the text: %d, %v, want the end of the file", got, err)
+	}
+	if _, err := syscall.Seek(file, 0, 0); err != syscall.ESPIPE {
+		t.Errorf("a seek on a /proc file: %v, want ESPIPE", err)
+	}
+	syscall.Close(file)
+	if _, failure := syscall.ProcOpenForTest(procHost, "/proc/self/comm", syscall.O_WRONLY); failure != syscall.EACCES {
+		t.Errorf("open for writing: %v, want EACCES", failure)
+	}
+	if _, failure := syscall.ProcOpenForTest(procHost, "/proc/self/comm", syscall.O_RDONLY|syscall.O_DIRECTORY); failure != syscall.ENOTDIR {
+		t.Errorf("open a file as a directory: %v, want ENOTDIR", failure)
+	}
+
+	// A close ends the trap, before the number can name another file.
+	if err := syscall.Close(fd); err != nil {
+		t.Fatal(err)
+	}
+	if syscall.ProcDirTrapForTest(fd) {
+		t.Error("the descriptor is still trapped after its close")
+	}
+
+	// A descriptor closed with no trap in the way is found out by what it names now.
+	fd, failure = syscall.ProcOpenForTest(procHost, "/proc", syscall.O_RDONLY)
+	if failure != 0 {
+		t.Fatalf("open /proc: %v", failure)
+	}
+	syscall.RawCloseForTest(fd)
+	other, err := os.CreateTemp(t.TempDir(), "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if int(other.Fd()) != fd {
+		t.Skipf("the next file took descriptor %d, not %d", other.Fd(), fd)
+	}
+	if _, _, served := syscall.ProcDirReadForTest(fd, buf); served {
+		t.Error("a file that took a closed directory's number was read as that directory")
+	}
+	if syscall.ProcDirTrapForTest(fd) {
+		t.Error("the stale descriptor is still trapped")
+	}
+}
+
 func TestDevPtsHostPath(t *testing.T) {
 	for _, tc := range []struct {
 		path, want string

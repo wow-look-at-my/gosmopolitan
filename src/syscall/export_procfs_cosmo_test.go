@@ -150,6 +150,39 @@ func ProcListForTest(host ProcFakeHost, path string, bufSize int) ([]string, Err
 	}
 }
 
+// ProcOpenForTest opens a /proc path of host the way openat does.
+func ProcOpenForTest(host ProcFakeHost, path string, flags int) (int, Errno) {
+	node, failure := procLookup(host, path)
+	if failure != 0 {
+		return -1, failure
+	}
+	return procOpen(node, path, flags)
+}
+
+// ProcDirPathForTest makes a path absolute against an open /proc directory, as the path trap does.
+func ProcDirPathForTest(fd int, name string) (string, bool) {
+	raw := append([]byte(name), 0)
+	return hostPathString(uintptr(fd), &raw[0])
+}
+
+// ProcDirReadForTest reads directory records from an open /proc directory through the getdents64 trap.
+func ProcDirReadForTest(fd int, buf []byte) (int, Errno, bool) {
+	count, _, failure, served := procDirSyscall(SYS_GETDENTS64, uintptr(fd), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	return int(count), failure, served
+}
+
+// ProcDirRewindForTest seeks an open /proc directory back to its start.
+func ProcDirRewindForTest(fd int) (Errno, bool) {
+	_, _, failure, served := procDirSyscall(SYS_LSEEK, uintptr(fd), 0, 0)
+	return failure, served
+}
+
+// ProcDirTrapForTest reports whether a getdents64 on fd is this package's to serve.
+func ProcDirTrapForTest(fd int) bool { return procDirTrap(SYS_GETDENTS64, uintptr(fd)) }
+
+// RawCloseForTest closes fd with no trap in front of the kernel, which is how a descriptor goes away unseen.
+func RawCloseForTest(fd int) { RawSyscall(SYS_CLOSE, uintptr(fd), 0, 0) }
+
 // ProcModeForTest is the mode stat reports for a /proc path. follow is false for lstat.
 func ProcModeForTest(host ProcFakeHost, path string, follow bool) (uint32, Errno) {
 	node, failure := procLookup(host, path)
