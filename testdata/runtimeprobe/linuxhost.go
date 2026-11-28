@@ -250,8 +250,8 @@ const (
 	linuxFIOCLEX  = 0x5451
 
 	linuxTCIOFLUSH = 2
-	linuxTCOOFF   = 0
-	linuxTCOON    = 1
+	linuxTCOOFF    = 0
+	linuxTCOON     = 1
 )
 
 // fdFlags reads one set of descriptor flags with fcntl.
@@ -316,7 +316,7 @@ func checkTtyControl() {
 		defer syscall.Close(pipe[1])
 		for _, step := range []struct {
 			name    string
-			request uintptr
+			request int
 			arg     *int32
 			command uintptr
 			bit     uintptr

@@ -104,6 +104,14 @@ Some bits collide: Linux IXON is Apple IXOFF.
 
 A pty opens as it does on Linux. `TIOCSPTLCK` with a zero is Apple's grant and unlock. `TIOCGPTN` answers the number in Apple's name for the slave, and a path under `/dev/pts` opens that name: `/dev/pts/3` is `/dev/ttys003`. Apple's own requests still pass unchanged.
 
+These control requests are served as well. The runtimeprobe `ttyctl` check runs the first a couple of rows on a pty and a pipe.
+
+```
+TCFLSH TCSBRK TCXONC TIOCOUTQ TIOCEXCL TIOCNXCL TIOCPKT
+FIONBIO FIOCLEX FIONCLEX
+TIOCSTI TIOCSBRK TIOCCBRK TIOCMGET TIOCMSET TIOCMBIS TIOCMBIC
+```
+
 `ppoll` is a `select` over the same descriptors, because Apple's `poll` does not watch a device and a terminal is one. A terminal program therefore waits for a key and for its own wake-up pipe in one call. `select` sets the limits: a descriptor of 1024 or above is refused with EINVAL, a hangup shows as input on a descriptor that asked for input. The signal mask is not applied.
 
 `/proc` is text built from libproc, sysctl and the Mach host calls, in the layout Linux writes:

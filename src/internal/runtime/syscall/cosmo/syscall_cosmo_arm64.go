@@ -116,8 +116,8 @@ type DarwinFns struct {
 	Tcsendbreak uintptr
 	Tcflow      uintptr
 	Statfs      uintptr
-	Fstatfs  uintptr
-	Sendfile uintptr
+	Fstatfs     uintptr
+	Sendfile    uintptr
 
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
