@@ -236,6 +236,109 @@ func checkUnixBuffer() {
 	s.finish(fmt.Sprintf("a unix stream socket takes %d bytes in one write", unixMessage))
 }
 
+const (
+	linuxTCSBRK   = 0x5409
+	linuxTCXONC   = 0x540a
+	linuxTCFLSH   = 0x540b
+	linuxTIOCEXCL = 0x540c
+	linuxTIOCNXCL = 0x540d
+	linuxTIOCOUTQ = 0x5411
+	linuxFIONREAD = 0x541b
+	linuxTIOCPKT  = 0x5420
+	linuxFIONBIO  = 0x5421
+	linuxFIONCLEX = 0x5450
+	linuxFIOCLEX  = 0x5451
+
+	linuxTCIOFLUSH = 2
+	linuxTCOOFF   = 0
+	linuxTCOON    = 1
+)
+
+// fdFlags reads one set of descriptor flags with fcntl.
+func fdFlags(fd int, command uintptr) (uintptr, error) {
+	flags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), command, 0)
+	if errno != 0 {
+		return 0, errno
+	}
+	return flags, nil
+}
+
+// checkTtyControl uses the terminal requests that Linux and Apple number
+// apart: drain, flow control, exclusive mode, packet mode and flush. It also
+// sets the descriptor flags that Linux takes as ioctl requests.
+func checkTtyControl() {
+	s := &softStep{name: "ttyctl", soft: cosmoHostOS() == "windows"}
+	master, slave, ok := openLinuxPty(s)
+	if !ok {
+		s.finish("")
+		return
+	}
+	defer master.Close()
+	defer slave.Close()
+	mfd, sfd := int(master.Fd()), int(slave.Fd())
+
+	// The drain comes first. Nothing reads the master here, and a drain waits for output to leave.
+	s.do("TCSBRK drain", syscall.Ioctl(sfd, linuxTCSBRK, 1))
+	queued := int32(-1)
+	if s.do("TIOCOUTQ", syscall.Ioctl(sfd, linuxTIOCOUTQ, uintptr(unsafe.Pointer(&queued)))) && queued != 0 {
+		s.do("TIOCOUTQ", fmt.Errorf("an idle terminal reports %d bytes of output", queued))
+	}
+	s.do("TCXONC stop", syscall.Ioctl(sfd, linuxTCXONC, linuxTCOOFF))
+	s.do("TCXONC start", syscall.Ioctl(sfd, linuxTCXONC, linuxTCOON))
+	s.do("TIOCEXCL", syscall.Ioctl(sfd, linuxTIOCEXCL, 0))
+	s.do("TIOCNXCL", syscall.Ioctl(sfd, linuxTIOCNXCL, 0))
+	on, off := int32(1), int32(0)
+	s.do("TIOCPKT on", syscall.Ioctl(mfd, linuxTIOCPKT, uintptr(unsafe.Pointer(&on))))
+	s.do("TIOCPKT off", syscall.Ioctl(mfd, linuxTIOCPKT, uintptr(unsafe.Pointer(&off))))
+	if err := syscall.Ioctl(sfd, linuxTCFLSH, 3); err != syscall.EINVAL {
+		s.do("TCFLSH of no queue", fmt.Errorf("got %v, want EINVAL", err))
+	}
+
+	// A line typed at the master waits at the slave until a flush drops it.
+	// The flush names both queues, so it drops the echo of the line too.
+	if _, err := master.Write([]byte("typed\n")); s.do("write to the master", err) {
+		fds := []linuxPollFd{{Fd: int32(sfd), Events: linuxPollIn}}
+		found, err := linuxPoll(fds, 5000)
+		if s.do("ppoll on the slave", err) && found != 1 {
+			s.do("ppoll on the slave", fmt.Errorf("the typed line did not arrive"))
+		}
+		if s.do("TCFLSH", syscall.Ioctl(sfd, linuxTCFLSH, linuxTCIOFLUSH)) {
+			waiting := int32(-1)
+			if s.do("FIONREAD", syscall.Ioctl(sfd, linuxFIONREAD, uintptr(unsafe.Pointer(&waiting)))) && waiting != 0 {
+				s.do("TCFLSH", fmt.Errorf("%d bytes of input stay after the flush", waiting))
+			}
+		}
+	}
+
+	var pipe [2]int
+	if s.do("pipe", syscall.Pipe(pipe[:])) {
+		defer syscall.Close(pipe[0])
+		defer syscall.Close(pipe[1])
+		for _, step := range []struct {
+			name    string
+			request uintptr
+			arg     *int32
+			command uintptr
+			bit     uintptr
+			set     bool
+		}{
+			{"FIOCLEX", linuxFIOCLEX, nil, syscall.F_GETFD, syscall.FD_CLOEXEC, true},
+			{"FIONCLEX", linuxFIONCLEX, nil, syscall.F_GETFD, syscall.FD_CLOEXEC, false},
+			{"FIONBIO on", linuxFIONBIO, &on, syscall.F_GETFL, syscall.O_NONBLOCK, true},
+			{"FIONBIO off", linuxFIONBIO, &off, syscall.F_GETFL, syscall.O_NONBLOCK, false},
+		} {
+			if !s.do(step.name, syscall.Ioctl(pipe[0], step.request, uintptr(unsafe.Pointer(step.arg)))) {
+				continue
+			}
+			flags, err := fdFlags(pipe[0], step.command)
+			if s.do(step.name+" read back", err) && (flags&step.bit != 0) != step.set {
+				s.do(step.name, fmt.Errorf("the flags read %#x afterwards", flags))
+			}
+		}
+	}
+	s.finish("a pty drains, stops, flushes and takes packet mode by its Linux requests")
+}
+
 // procFields reads a /proc file and splits it into fields.
 func procFields(s *softStep, path string) []string {
 	data, err := os.ReadFile(path)

@@ -235,6 +235,10 @@ var (
 	dlsymNameFdatasync = []byte("fdatasync\x00")
 	dlsymNameSync      = []byte("sync\x00")
 	dlsymNameIoctl     = []byte("ioctl\x00")
+	dlsymNameTcflush     = []byte("tcflush\x00")
+	dlsymNameTcdrain     = []byte("tcdrain\x00")
+	dlsymNameTcsendbreak = []byte("tcsendbreak\x00")
+	dlsymNameTcflow      = []byte("tcflow\x00")
 	dlsymNameMincore   = []byte("mincore\x00")
 	dlsymNameMadvise   = []byte("madvise\x00")
 	dlsymNameSysctl    = []byte("sysctl\x00")
@@ -396,6 +400,10 @@ func osArchInit() {
 		Fdatasync: cosmoDlsym(&dlsymNameFdatasync[0]),
 		Sync:      cosmoDlsym(&dlsymNameSync[0]),
 		Ioctl:     cosmoDlsym(&dlsymNameIoctl[0]),
+		Tcflush:     cosmoDlsym(&dlsymNameTcflush[0]),
+		Tcdrain:     cosmoDlsym(&dlsymNameTcdrain[0]),
+		Tcsendbreak: cosmoDlsym(&dlsymNameTcsendbreak[0]),
+		Tcflow:      cosmoDlsym(&dlsymNameTcflow[0]),
 		Statfs:    cosmoDlsym(&dlsymNameStatfs[0]),
 		Fstatfs:   cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:  cosmoDlsym(&dlsymNameSendfile[0]),

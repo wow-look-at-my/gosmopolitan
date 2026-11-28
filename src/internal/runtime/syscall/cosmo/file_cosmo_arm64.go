@@ -195,8 +195,55 @@ func darwinIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 		return darwinPtyLock(fd, arg)
 	case linuxTIOCGPTN:
 		return darwinPtyNumber(fd, arg)
+	case linuxTCFLSH:
+		queue, ok := DarwinQueueSelector(arg)
+		if !ok {
+			return ^uintptr(0), 0, darwinEINVAL
+		}
+		return darwinCall(darwinFns.Tcflush, fd, queue, 0, 0, 0, 0)
+	case linuxTCXONC:
+		action, ok := DarwinFlowAction(arg)
+		if !ok {
+			return ^uintptr(0), 0, darwinEINVAL
+		}
+		return darwinCall(darwinFns.Tcflow, fd, action, 0, 0, 0, 0)
+	case linuxTCSBRK:
+		// Linux sends a break for a zero and only drains for any other value.
+		if arg == 0 {
+			return darwinCall(darwinFns.Tcsendbreak, fd, 0, 0, 0, 0, 0)
+		}
+		return darwinCall(darwinFns.Tcdrain, fd, 0, 0, 0, 0, 0)
+	case linuxFIOCLEX:
+		return darwinCallVariadic1(darwinFns.Fcntl, fd, fcntlF_SETFD, fdCLOEXEC)
+	case linuxFIONCLEX:
+		return darwinCallVariadic1(darwinFns.Fcntl, fd, fcntlF_SETFD, 0)
+	case linuxFIONBIO:
+		return darwinSetNonblock(fd, arg)
 	}
 	return ^uintptr(0), 0, darwinENOSYS
+}
+
+// darwinSetNonblock serves Linux's FIONBIO: a nonzero int at arg makes the
+// descriptor non-blocking and a zero makes it block.
+//
+//go:nosplit
+func darwinSetNonblock(fd, arg uintptr) (r1, r2, errno uintptr) {
+	if arg == 0 {
+		return ^uintptr(0), 0, darwinEFAULT
+	}
+	flags, _, failure := darwinCallVariadic1(darwinFns.Fcntl, fd, fcntlF_GETFL, 0)
+	if failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	if *(*int32)(unsafe.Pointer(arg)) != 0 {
+		flags |= appleO_NONBLOCK
+	} else {
+		flags &^= appleO_NONBLOCK
+	}
+	if _, _, failure := darwinCallVariadic1(darwinFns.Fcntl, fd, fcntlF_SETFL, flags); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	return 0, 0, 0
 }
 
 // darwinPtyLock serves Linux's TIOCSPTLCK on a pty master. Linux unlocks a

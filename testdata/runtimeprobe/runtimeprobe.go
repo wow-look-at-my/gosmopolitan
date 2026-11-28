@@ -131,6 +131,7 @@ func main() {
 	timed("ppoll", checkPpoll)
 	timed("procfs", checkProcfs)
 	timed("unixbuf", checkUnixBuffer)
+	timed("ttyctl", checkTtyControl)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)

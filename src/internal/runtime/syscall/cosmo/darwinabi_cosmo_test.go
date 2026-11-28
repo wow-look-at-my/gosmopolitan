@@ -205,6 +205,73 @@ func TestDarwinRusageToLinux(t *testing.T) {
 // both systems number even the calls they share differently. A
 // request forwarded unchanged does not fail, it asks the kernel for
 // whatever operation happens to carry that number there.
+// The numbers here are the ones in syscall/zerrors_linux_arm64.go and
+// syscall/zerrors_darwin_arm64.go, written out a second time.
+func TestDarwinXlatIoctlSameLayout(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		linux, apple uintptr
+	}{
+		{"TIOCEXCL", 0x540c, 0x2000740d},
+		{"TIOCNXCL", 0x540d, 0x2000740e},
+		{"TIOCOUTQ", 0x5411, 0x40047473},
+		{"TIOCSTI", 0x5412, 0x80017472},
+		{"TIOCMGET", 0x5415, 0x4004746a},
+		{"TIOCMBIS", 0x5416, 0x8004746c},
+		{"TIOCMBIC", 0x5417, 0x8004746b},
+		{"TIOCMSET", 0x5418, 0x8004746d},
+		{"TIOCPKT", 0x5420, 0x80047470},
+		{"TIOCSBRK", 0x5427, 0x2000747b},
+		{"TIOCCBRK", 0x5428, 0x2000747a},
+	} {
+		got, ok := cosmo.DarwinXlatIoctl(tc.linux)
+		if !ok {
+			t.Errorf("%s (%#x): not served", tc.name, tc.linux)
+			continue
+		}
+		if got != tc.apple {
+			t.Errorf("%s: %#x -> %#x, want %#x", tc.name, tc.linux, got, tc.apple)
+		}
+	}
+
+	// These take a value or go through fcntl, so no Apple request stands for one.
+	for _, tc := range []struct {
+		name string
+		req  uintptr
+	}{
+		{"TCSBRK", 0x5409}, {"TCXONC", 0x540a}, {"TCFLSH", 0x540b},
+		{"FIONBIO", 0x5421}, {"FIONCLEX", 0x5450}, {"FIOCLEX", 0x5451},
+	} {
+		if got, ok := cosmo.DarwinXlatIoctl(tc.req); ok {
+			t.Errorf("%s (%#x) passes through as %#x", tc.name, tc.req, got)
+		}
+	}
+}
+
+func TestDarwinQueueSelector(t *testing.T) {
+	for linux, apple := range []uintptr{1, 2, 3} {
+		got, ok := cosmo.DarwinQueueSelector(uintptr(linux))
+		if !ok || got != apple {
+			t.Errorf("queue %d -> %d, %v, want %d", linux, got, ok, apple)
+		}
+	}
+	if got, ok := cosmo.DarwinQueueSelector(3); ok {
+		t.Errorf("queue 3 is not a Linux selector, but maps to %d", got)
+	}
+}
+
+func TestDarwinFlowAction(t *testing.T) {
+	for linux, apple := range []uintptr{1, 2, 3, 4} {
+		got, ok := cosmo.DarwinFlowAction(uintptr(linux))
+		if !ok || got != apple {
+			t.Errorf("action %d -> %d, %v, want %d", linux, got, ok, apple)
+		}
+	}
+	if got, ok := cosmo.DarwinFlowAction(4); ok {
+		t.Errorf("action 4 is not a Linux action, but maps to %d", got)
+	}
+}
+
 func TestDarwinXlatIoctl(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

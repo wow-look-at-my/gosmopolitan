@@ -314,7 +314,64 @@ const (
 	// Linux's pty pair. Neither has one Apple request: darwinPtyIoctl serves both over the trio.
 	linuxTIOCGPTN   = 0x80045430
 	linuxTIOCSPTLCK = 0x40045431
+
+	// Requests whose argument both systems lay out alike.
+	linuxTIOCEXCL = 0x540c
+	linuxTIOCNXCL = 0x540d
+	linuxTIOCOUTQ = 0x5411
+	linuxTIOCSTI  = 0x5412
+	linuxTIOCMGET = 0x5415
+	linuxTIOCMBIS = 0x5416
+	linuxTIOCMBIC = 0x5417
+	linuxTIOCMSET = 0x5418
+	linuxTIOCPKT  = 0x5420
+	linuxTIOCSBRK = 0x5427
+	linuxTIOCCBRK = 0x5428
+
+	appleTIOCEXCL = 0x2000740d
+	appleTIOCNXCL = 0x2000740e
+	appleTIOCOUTQ = 0x40047473
+	appleTIOCSTI  = 0x80017472
+	appleTIOCMGET = 0x4004746a
+	appleTIOCMBIS = 0x8004746c
+	appleTIOCMBIC = 0x8004746b
+	appleTIOCMSET = 0x8004746d
+	appleTIOCPKT  = 0x80047470
+	appleTIOCSBRK = 0x2000747b
+	appleTIOCCBRK = 0x2000747a
+
+	// Apple serves each of these through a libc function.
+	linuxTCSBRK = 0x5409
+	linuxTCXONC = 0x540a
+	linuxTCFLSH = 0x540b
+
+	// Descriptor flags as ioctl requests. Apple serves each through fcntl.
+	linuxFIONBIO  = 0x5421
+	linuxFIONCLEX = 0x5450
+	linuxFIOCLEX  = 0x5451
 )
+
+// DarwinQueueSelector maps the queue a Linux TCFLSH names to the Apple's
+// tcflush takes.
+//
+//go:nosplit
+func DarwinQueueSelector(linux uintptr) (uintptr, bool) {
+	if linux > 2 {
+		return 0, false
+	}
+	return linux + 1, true
+}
+
+// DarwinFlowAction maps the action a Linux TCXONC names to the Apple's tcflow
+// takes.
+//
+//go:nosplit
+func DarwinFlowAction(linux uintptr) (uintptr, bool) {
+	if linux > 3 {
+		return 0, false
+	}
+	return linux + 1, true
+}
 
 // DarwinPtyNameSize is the size of the buffer TIOCPTYGNAME fills.
 const DarwinPtyNameSize = 128
@@ -429,6 +486,28 @@ func DarwinXlatIoctl(req uintptr) (uintptr, bool) {
 		return appleTIOCNOTTY, true
 	case linuxFIONREAD:
 		return appleFIONREAD, true
+	case linuxTIOCEXCL:
+		return appleTIOCEXCL, true
+	case linuxTIOCNXCL:
+		return appleTIOCNXCL, true
+	case linuxTIOCOUTQ:
+		return appleTIOCOUTQ, true
+	case linuxTIOCSTI:
+		return appleTIOCSTI, true
+	case linuxTIOCMGET:
+		return appleTIOCMGET, true
+	case linuxTIOCMBIS:
+		return appleTIOCMBIS, true
+	case linuxTIOCMBIC:
+		return appleTIOCMBIC, true
+	case linuxTIOCMSET:
+		return appleTIOCMSET, true
+	case linuxTIOCPKT:
+		return appleTIOCPKT, true
+	case linuxTIOCSBRK:
+		return appleTIOCSBRK, true
+	case linuxTIOCCBRK:
+		return appleTIOCCBRK, true
 	case appleTIOCPTYGRANT, appleTIOCPTYUNLK, appleTIOCPTYGNAME:
 		// Already Apple's, and named here so the pass-through is a decision rather than a hole.
 		return req, true
