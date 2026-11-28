@@ -34,7 +34,7 @@ func TestProcHostFiles(t *testing.T) {
 			"cpu1 200 2 60 700 0 0 0 0 0 0\n" +
 			"btime 1000000\n"},
 		{"/proc/meminfo", testProcHostFilesYml},
-		{"/proc/loadavg", "1.23 0.45 0.06 1/2 0\n"},
+		{"/proc/loadavg", "1.23 0.45 0.06 1/3 0\n"},
 		{"/proc/uptime", "250.50 15.00\n"},
 		{"/proc/cpuinfo", "processor\t: 0\nmodel name\t: Test CPU\n\nprocessor\t: 1\nmodel name\t: Test CPU\n\n"},
 		{"/proc/net/dev", "Inter-|   Receive                                                |  Transmit\n" +
@@ -88,6 +88,28 @@ func TestProcPidFiles(t *testing.T) {
 	}
 	if _, failure := syscall.ProcReadForTest(procHost, "/proc/1/cmdline"); failure != syscall.EACCES {
 		t.Errorf("cmdline of another user's process: %v, want EACCES", failure)
+	}
+
+	// A host that lists a process. It refuses to describe it, as macOS does for
+	// one of another user, still gives its directory and the names every process
+	// has.
+	if got, failure := syscall.ProcListForTest(procHost, "/proc/3", 4096); failure != 0 || !slices.Contains(got, "comm") {
+		t.Errorf("the directory of an unreadable process: %q, %v", got, failure)
+	}
+	if mode, failure := syscall.ProcModeForTest(procHost, "/proc/3", true); failure != 0 || mode != syscall.S_IFDIR|0555 {
+		t.Errorf("mode of an unreadable process's directory: %#o, %v", mode, failure)
+	}
+	if _, failure := syscall.ProcReadForTest(procHost, "/proc/3/comm"); failure != syscall.EACCES {
+		t.Errorf("comm of an unreadable process: %v, want EACCES", failure)
+	}
+	if _, failure := syscall.ProcReadForTest(procHost, "/proc/3/nope"); failure != syscall.ENOENT {
+		t.Errorf("a name no process has: %v, want ENOENT", failure)
+	}
+	if _, failure := syscall.ProcReadlinkForTest(procHost, "/proc/3/cwd"); failure != syscall.EACCES {
+		t.Errorf("cwd of an unreadable process: %v, want EACCES", failure)
+	}
+	if _, failure := syscall.ProcReadForTest(procHost, "/proc/3/net/dev"); failure != 0 {
+		t.Errorf("net of an unreadable process: %v, want the host's table", failure)
 	}
 }
 
@@ -154,7 +176,7 @@ func TestProcDirectories(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/proc", []string{"cpuinfo", "loadavg", "meminfo", "net", "self", "stat", "sys", "uptime", "1", "7"}},
+		{"/proc", []string{"cpuinfo", "loadavg", "meminfo", "net", "self", "stat", "sys", "uptime", "1", "3", "7"}},
 		{"/proc/self", []string{"cmdline", "comm", "cwd", "exe", "fd", "net", "root", "stat", "status"}},
 		{"/proc/7/fd", []string{"0", "1", "2", "5"}},
 		{"/proc/net", []string{"dev"}},
@@ -183,6 +205,7 @@ func TestProcDirectories(t *testing.T) {
 	}{
 		{"/proc", true, syscall.S_IFDIR | 0555},
 		{"/proc/7", true, syscall.S_IFDIR | 0555},
+		{"/proc/3", true, syscall.S_IFDIR | 0555},
 		{"/proc/stat", true, syscall.S_IFREG | 0444},
 		{"/proc/self", false, syscall.S_IFLNK | 0777},
 		{"/proc/self", true, syscall.S_IFDIR | 0555},

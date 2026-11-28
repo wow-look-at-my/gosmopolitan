@@ -118,9 +118,9 @@ A pty opens as it does on Linux. `TIOCSPTLCK` with a zero is Apple's grant and u
 
 `self` works wherever a pid does. A file is a snapshot taken at the open, handed over as a pipe. A reader that seeks back to sample again gets ESPIPE, not the old bytes.
 
-What macOS does not report is left out, not made up. `/proc/stat` has no `ctxt` line, and none. Each time after idle on a cpu line is zero. `/proc/loadavg` names the reader alone as running and carries zero for the last pid. In `/proc/<pid>/stat` the session, the flags and every field after `rss` are zero, and the terminal is Apple's device number. A process of another user shows its identity and its name.
+What macOS does not report is left out, not made up. `/proc/stat` has no `ctxt` line, and none. Each time after idle on a cpu line is zero. `/proc/loadavg` names the reader alone as running and carries zero for the last pid. In `/proc/<pid>/stat` the session, the flags and every field after `rss` are zero, and the terminal is Apple's device number. A process of another user keeps its `/proc/<pid>` directory, with the paths every process has.
 
-Its `cmdline`, `cwd` and what it uses answer EACCES, because macOS shows those to the owner and to root alone. Only this process's `fd` directory is served.
+Its identity, its name, its `cmdline`, `cwd` and what it uses answer EACCES, because macOS shows those to the owner and to root alone. Only this process's `fd` directory is served.
 
 A path this table does not list is ENOENT, as it is on a Linux kernel built without that file. docs/STUBS-INVENTORY.md lists the ones a program is most likely to ask for.
 

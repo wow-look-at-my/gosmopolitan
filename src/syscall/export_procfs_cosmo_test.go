@@ -7,19 +7,21 @@ import "unsafe"
 
 // Exports for procfs_cosmo_test.go, which has to live in package syscall_test.
 
-// ProcFakeHost answers fixed numbers. Pid 7 is the reader, pid 1 belongs to another user, and no other pid exists.
+// ProcFakeHost answers fixed numbers.
 type ProcFakeHost struct{}
 
 func (ProcFakeHost) self() int        { return 7 }
 func (ProcFakeHost) pageSize() int    { return 16384 }
 func (ProcFakeHost) cpuModel() string { return "Test CPU" }
 
-func (ProcFakeHost) pids() ([]int, Errno) { return []int{1, 7}, 0 }
+func (ProcFakeHost) pids() ([]int, Errno) { return []int{1, 3, 7}, 0 }
 
 func (ProcFakeHost) process(pid int) (procProcess, Errno) {
 	switch pid {
 	case 1:
 		return procProcess{pid: 1, name: "launchd", state: 'S'}, 0
+	case 3:
+		return procProcess{}, EACCES
 	case 7:
 		return procProcess{
 			pid: 7, ppid: 1, pgid: 7, name: "a-name-of-twenty-char", state: 'R',

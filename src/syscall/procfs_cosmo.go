@@ -23,6 +23,7 @@ import "internal/strconv"
 type procHost interface {
 	self() int
 	pids() ([]int, Errno)
+	// process answers ESRCH for a pid no process has.
 	process(pid int) (procProcess, Errno)
 	// task answers EACCES for a process of another user.
 	task(pid int) (procTask, Errno)
@@ -283,13 +284,16 @@ func procLookupSys(host procHost, parts []string) (procNode, Errno) {
 }
 
 // procLookupPid finds a path below /proc/<pid>. A pid no process has is ENOENT.
+// A pid the host lists and will not describe to this reader is still a
+// directory, as it is on Linux.
 func procLookupPid(host procHost, pid int, parts []string) (procNode, Errno) {
 	process, failure := host.process(pid)
 	if failure != 0 {
 		if failure == ESRCH {
-			failure = ENOENT
+			return procNode{}, ENOENT
 		}
-		return procNode{}, failure
+		// The host lists this pid and will not describe it to this reader.
+		return procLookupUnreadable(host, pid, parts, failure)
 	}
 	if len(parts) == 0 {
 		return procDir(procFixedNames(procPidFiles...)), 0
@@ -318,6 +322,31 @@ func procLookupPid(host procHost, pid int, parts []string) (procNode, Errno) {
 		return procLink(func() (string, Errno) { return host.root(pid) }), 0
 	case "exe":
 		return procLink(func() (string, Errno) { return host.exe(pid) }), 0
+	}
+	return procNode{}, ENOENT
+}
+
+// procLookupUnreadable serves what a pid directory holds when the host lists
+// the pid. It refuses to describe the process, as macOS does for a process of
+// another user. The directory and the names every process has stay, and the
+// files that would carry the process's own numbers answer the refusal.
+func procLookupUnreadable(host procHost, pid int, parts []string, refusal Errno) (procNode, Errno) {
+	if len(parts) == 0 {
+		return procDir(procFixedNames(procPidFiles...)), 0
+	}
+	if parts[0] == "fd" {
+		return procLookupFd(host, pid, parts[1:])
+	}
+	if parts[0] == "net" {
+		return procLookupNet(host, parts[1:])
+	}
+	if len(parts) != 1 {
+		return procNode{}, ENOENT
+	}
+	for _, known := range procPidFiles {
+		if known == parts[0] {
+			return procNode{}, refusal
+		}
 	}
 	return procNode{}, ENOENT
 }
