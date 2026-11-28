@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -166,6 +167,73 @@ func checkPpoll() {
 		}
 	}
 	s.finish("ppoll waits on a terminal and a pipe together")
+}
+
+// unixMessage is larger than the send buffer macOS gives a unix socket and well inside the Linux gives it.
+const unixMessage = 64 << 10
+
+// checkUnixBuffer sends one message over a unix stream socket in one write,
+// on a socket that does not block. Linux takes it whole. macOS gives such a
+// socket a far smaller buffer and returns a short count. A caller that
+// sends a request in one sendmsg does not expect that. The emulation gives
+// the socket Linux's size.
+func checkUnixBuffer() {
+	s := &softStep{name: "unixbuf", soft: cosmoHostOS() == "windows"}
+	message := make([]byte, unixMessage)
+
+	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_NONBLOCK, 0)
+	if s.do("socketpair", err) {
+		sent, err := syscall.Write(pair[0], message)
+		if s.do("write to a socket pair", err) && sent != len(message) {
+			s.do("write to a socket pair", fmt.Errorf("one write took %d of %d bytes", sent, len(message)))
+		}
+		syscall.Close(pair[0])
+		syscall.Close(pair[1])
+	}
+
+	// A socket that accept returns, and the socket that connected to it.
+	dir, err := os.MkdirTemp("", "rp-unixbuf")
+	if !s.do("mkdtemp", err) {
+		s.finish("")
+		return
+	}
+	defer os.RemoveAll(dir)
+	listener, err := net.Listen("unix", filepath.Join(dir, "s"))
+	if !s.do("listen", err) {
+		s.finish("")
+		return
+	}
+	defer listener.Close()
+	client, err := net.Dial("unix", listener.Addr().String())
+	if !s.do("dial", err) {
+		s.finish("")
+		return
+	}
+	defer client.Close()
+	server, err := listener.Accept()
+	if !s.do("accept", err) {
+		s.finish("")
+		return
+	}
+	defer server.Close()
+	for _, end := range []struct {
+		name string
+		conn net.Conn
+	}{{"the connecting socket", client}, {"the accepted socket", server}} {
+		raw, err := end.conn.(*net.UnixConn).SyscallConn()
+		if !s.do("raw connection of "+end.name, err) {
+			continue
+		}
+		sent, failure := 0, error(nil)
+		err = raw.Write(func(fd uintptr) bool {
+			sent, failure = syscall.Write(int(fd), message)
+			return true
+		})
+		if s.do("write on "+end.name, err) && s.do("write on "+end.name, failure) && sent != len(message) {
+			s.do("write on "+end.name, fmt.Errorf("one write took %d of %d bytes", sent, len(message)))
+		}
+	}
+	s.finish(fmt.Sprintf("a unix stream socket takes %d bytes in one write", unixMessage))
 }
 
 // procFields reads a /proc file and splits it into fields.

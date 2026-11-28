@@ -130,6 +130,7 @@ func main() {
 	timed("ptslinux", checkPtsLinux)
 	timed("ppoll", checkPpoll)
 	timed("procfs", checkProcfs)
+	timed("unixbuf", checkUnixBuffer)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)

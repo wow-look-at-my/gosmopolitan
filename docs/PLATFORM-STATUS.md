@@ -124,7 +124,9 @@ Its `cmdline`, `cwd` and what it uses answer EACCES, because macOS shows those t
 
 A path this table does not list is ENOENT, as it is on a Linux kernel built without that file. docs/STUBS-INVENTORY.md lists the ones a program is most likely to ask for.
 
-Host facts stay visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once. A unix stream socket has 8 KiB of send buffer against about 200 on Linux. A `sendmsg` of a larger message returns a short count and the caller must send the rest.
+A unix stream socket gets the buffer sizes Linux gives one. macOS starts such a socket at 8 KiB, where a `sendmsg` of a larger message returns a short count. A program that sends a request in one call then loses its end. The darwin `socket` and `socketpair` set `SO_SNDBUF` and `SO_RCVBUF` to Linux's default. A socket `accept` returns takes the listener's. The runtimeprobe `unixbuf` check holds it.
+
+A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.
 
