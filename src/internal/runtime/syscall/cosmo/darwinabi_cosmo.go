@@ -306,11 +306,152 @@ const (
 	appleTIOCNOTTY  = 0x20007471
 	appleFIONREAD   = 0x4004667F
 
-	// The pty grant/unlock/name trio has no Linux spelling to translate FROM.
+	// Apple's pty grant/unlock/name trio. A caller may pass them unchanged.
 	appleTIOCPTYGRANT = 0x20007454
 	appleTIOCPTYUNLK  = 0x20007452
 	appleTIOCPTYGNAME = 0x40807453
+
+	// Linux's pty pair. Neither has one Apple request: darwinPtyIoctl serves both over the trio.
+	linuxTIOCGPTN   = 0x80045430
+	linuxTIOCSPTLCK = 0x40045431
+
+	// Requests whose argument both systems lay out alike.
+	linuxTIOCEXCL = 0x540c
+	linuxTIOCNXCL = 0x540d
+	linuxTIOCOUTQ = 0x5411
+	linuxTIOCSTI  = 0x5412
+	linuxTIOCMGET = 0x5415
+	linuxTIOCMBIS = 0x5416
+	linuxTIOCMBIC = 0x5417
+	linuxTIOCMSET = 0x5418
+	linuxTIOCPKT  = 0x5420
+	linuxTIOCSBRK = 0x5427
+	linuxTIOCCBRK = 0x5428
+
+	appleTIOCEXCL = 0x2000740d
+	appleTIOCNXCL = 0x2000740e
+	appleTIOCOUTQ = 0x40047473
+	appleTIOCSTI  = 0x80017472
+	appleTIOCMGET = 0x4004746a
+	appleTIOCMBIS = 0x8004746c
+	appleTIOCMBIC = 0x8004746b
+	appleTIOCMSET = 0x8004746d
+	appleTIOCPKT  = 0x80047470
+	appleTIOCSBRK = 0x2000747b
+	appleTIOCCBRK = 0x2000747a
+
+	// Apple serves each of these through a libc function.
+	linuxTCSBRK = 0x5409
+	linuxTCXONC = 0x540a
+	linuxTCFLSH = 0x540b
+
+	// A signal for the foreground group of a pty, sent from its master.
+	linuxTIOCSIG = 0x40045436
+	appleTIOCSIG = 0x2000745f
+
+	// Descriptor flags as ioctl requests. Apple serves each through fcntl.
+	linuxFIONBIO  = 0x5421
+	linuxFIONCLEX = 0x5450
+	linuxFIOCLEX  = 0x5451
 )
+
+// DarwinQueueSelector maps the queue a Linux TCFLSH names to the Apple's
+// tcflush takes.
+//
+//go:nosplit
+func DarwinQueueSelector(linux uintptr) (uintptr, bool) {
+	if linux > 2 {
+		return 0, false
+	}
+	return linux + 1, true
+}
+
+// DarwinPtySignal maps the signal a Linux TIOCSIG names to Apple's number.
+//
+//go:nosplit
+func DarwinPtySignal(linux uintptr) (uintptr, bool) {
+	switch linux {
+	case 2, 3:
+		return linux, true
+	case 20:
+		return 18, true
+	}
+	return 0, false
+}
+
+// DarwinFlowAction maps the action a Linux TCXONC names to the Apple's tcflow
+// takes.
+//
+//go:nosplit
+func DarwinFlowAction(linux uintptr) (uintptr, bool) {
+	if linux > 3 {
+		return 0, false
+	}
+	return linux + 1, true
+}
+
+// DarwinPtyNameSize is the size of the buffer TIOCPTYGNAME fills.
+const DarwinPtyNameSize = 128
+
+// darwinPtyPrefix is the path every pty slave has on a macOS host, ahead of its number.
+const darwinPtyPrefix = "/dev/ttys"
+
+// DarwinPtyNumber reads the number Linux's TIOCGPTN answers out of the name
+// Apple's TIOCPTYGNAME wrote: /dev/ttys003 is a later pty. It refuses a
+// name of any other shape, because a guessed number would name another terminal.
+//
+//go:nosplit
+func DarwinPtyNumber(name *[DarwinPtyNameSize]byte) (uint32, bool) {
+	for idx := 0; idx < len(darwinPtyPrefix); idx++ {
+		if name[idx] != darwinPtyPrefix[idx] {
+			return 0, false
+		}
+	}
+	var number uint32
+	digits := 0
+	for idx := len(darwinPtyPrefix); idx < len(name); idx++ {
+		char := name[idx]
+		if char == 0 {
+			return number, digits > 0
+		}
+		if char < '0' || char > '9' || digits == 9 {
+			return 0, false
+		}
+		number = number*10 + uint32(char-'0')
+		digits++
+	}
+	return 0, false
+}
+
+// DarwinPtyPath writes the macOS path of Linux's /dev/pts/<number> into dst
+// and reports its length: a later pty is /dev/ttys003. The kernel pads the
+// number to digits and a wider number keeps every digit.
+func DarwinPtyPath(dst []byte, number uint32) int {
+	var digits [10]byte
+	count := 0
+	for {
+		digits[count] = byte('0' + number%10)
+		count++
+		number /= 10
+		if number == 0 {
+			break
+		}
+	}
+	for count < 3 {
+		digits[count] = '0'
+		count++
+	}
+	if len(dst) < len(darwinPtyPrefix)+count {
+		return 0
+	}
+	length := copy(dst, darwinPtyPrefix)
+	for count > 0 {
+		count--
+		dst[length] = digits[count]
+		length++
+	}
+	return length
+}
 
 // The termios requests.
 const (
@@ -362,6 +503,28 @@ func DarwinXlatIoctl(req uintptr) (uintptr, bool) {
 		return appleTIOCNOTTY, true
 	case linuxFIONREAD:
 		return appleFIONREAD, true
+	case linuxTIOCEXCL:
+		return appleTIOCEXCL, true
+	case linuxTIOCNXCL:
+		return appleTIOCNXCL, true
+	case linuxTIOCOUTQ:
+		return appleTIOCOUTQ, true
+	case linuxTIOCSTI:
+		return appleTIOCSTI, true
+	case linuxTIOCMGET:
+		return appleTIOCMGET, true
+	case linuxTIOCMBIS:
+		return appleTIOCMBIS, true
+	case linuxTIOCMBIC:
+		return appleTIOCMBIC, true
+	case linuxTIOCMSET:
+		return appleTIOCMSET, true
+	case linuxTIOCPKT:
+		return appleTIOCPKT, true
+	case linuxTIOCSBRK:
+		return appleTIOCSBRK, true
+	case linuxTIOCCBRK:
+		return appleTIOCCBRK, true
 	case appleTIOCPTYGRANT, appleTIOCPTYUNLK, appleTIOCPTYGNAME:
 		// Already Apple's, and named here so the pass-through is a decision rather than a hole.
 		return req, true

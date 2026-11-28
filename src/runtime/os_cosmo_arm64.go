@@ -219,28 +219,32 @@ var (
 	dlsymNameKill    = []byte("kill\x00")
 
 	// File and metadata layer. arm64 has only the 64-bit-inode ABI.
-	dlsymNameFsync     = []byte("fsync\x00")
-	dlsymNameFtruncate = []byte("ftruncate\x00")
-	dlsymNameTruncate  = []byte("truncate\x00")
-	dlsymNameFchmod    = []byte("fchmod\x00")
-	dlsymNameFchmodat  = []byte("fchmodat\x00")
-	dlsymNameFchown    = []byte("fchown\x00")
-	dlsymNameFchownat  = []byte("fchownat\x00")
-	dlsymNameFchdir    = []byte("fchdir\x00")
-	dlsymNameLinkat    = []byte("linkat\x00")
-	dlsymNameSymlinkat = []byte("symlinkat\x00")
-	dlsymNameMknod     = []byte("mknod\x00")
-	dlsymNameUtimensat = []byte("utimensat\x00")
-	dlsymNameFlock     = []byte("flock\x00")
-	dlsymNameFdatasync = []byte("fdatasync\x00")
-	dlsymNameSync      = []byte("sync\x00")
-	dlsymNameIoctl     = []byte("ioctl\x00")
-	dlsymNameMincore   = []byte("mincore\x00")
-	dlsymNameMadvise   = []byte("madvise\x00")
-	dlsymNameSysctl    = []byte("sysctl\x00")
-	dlsymNameStatfs    = []byte("statfs\x00")
-	dlsymNameFstatfs   = []byte("fstatfs\x00")
-	dlsymNameSendfile  = []byte("sendfile\x00")
+	dlsymNameFsync       = []byte("fsync\x00")
+	dlsymNameFtruncate   = []byte("ftruncate\x00")
+	dlsymNameTruncate    = []byte("truncate\x00")
+	dlsymNameFchmod      = []byte("fchmod\x00")
+	dlsymNameFchmodat    = []byte("fchmodat\x00")
+	dlsymNameFchown      = []byte("fchown\x00")
+	dlsymNameFchownat    = []byte("fchownat\x00")
+	dlsymNameFchdir      = []byte("fchdir\x00")
+	dlsymNameLinkat      = []byte("linkat\x00")
+	dlsymNameSymlinkat   = []byte("symlinkat\x00")
+	dlsymNameMknod       = []byte("mknod\x00")
+	dlsymNameUtimensat   = []byte("utimensat\x00")
+	dlsymNameFlock       = []byte("flock\x00")
+	dlsymNameFdatasync   = []byte("fdatasync\x00")
+	dlsymNameSync        = []byte("sync\x00")
+	dlsymNameIoctl       = []byte("ioctl\x00")
+	dlsymNameTcflush     = []byte("tcflush\x00")
+	dlsymNameTcdrain     = []byte("tcdrain\x00")
+	dlsymNameTcsendbreak = []byte("tcsendbreak\x00")
+	dlsymNameTcflow      = []byte("tcflow\x00")
+	dlsymNameMincore     = []byte("mincore\x00")
+	dlsymNameMadvise     = []byte("madvise\x00")
+	dlsymNameSysctl      = []byte("sysctl\x00")
+	dlsymNameStatfs      = []byte("statfs\x00")
+	dlsymNameFstatfs     = []byte("fstatfs\x00")
+	dlsymNameSendfile    = []byte("sendfile\x00")
 
 	dlsymNameChroot       = []byte("chroot\x00")
 	dlsymNameSetuid       = []byte("setuid\x00")
@@ -326,6 +330,7 @@ func osArchInit() {
 	cosmoDarwinSysctlFn = cosmoDlsym(&dlsymNameSysctl[0])
 	cosmoDarwinKillFn = cosmoDlsym(&dlsymNameKill[0])
 	cosmoDarwinClockNsecFn = cosmoDlsym(&dlsymNameClockNsec[0])
+	cosmoProcHostInit()
 	cosmo.SetDarwinFns(&cosmo.DarwinFns{
 		Getpid:        cosmoDarwinGetpidFn,
 		Getppid:       cosmoDlsym(&dlsymNameGetppid[0]),
@@ -378,26 +383,30 @@ func osArchInit() {
 		Wait4:         cosmoDlsym(&dlsymNameWait4[0]),
 		Kill:          cosmoDlsym(&dlsymNameKill[0]),
 
-		Fsync:     cosmoDlsym(&dlsymNameFsync[0]),
-		Ftruncate: cosmoDlsym(&dlsymNameFtruncate[0]),
-		Truncate:  cosmoDlsym(&dlsymNameTruncate[0]),
-		Fchmod:    cosmoDlsym(&dlsymNameFchmod[0]),
-		Fchmodat:  cosmoDlsym(&dlsymNameFchmodat[0]),
-		Fchown:    cosmoDlsym(&dlsymNameFchown[0]),
-		Fchownat:  cosmoDlsym(&dlsymNameFchownat[0]),
-		Fchdir:    cosmoDlsym(&dlsymNameFchdir[0]),
-		Linkat:    cosmoDlsym(&dlsymNameLinkat[0]),
-		Symlinkat: cosmoDlsym(&dlsymNameSymlinkat[0]),
-		Mknod:     cosmoDlsym(&dlsymNameMknod[0]),
-		Utimensat: cosmoDlsym(&dlsymNameUtimensat[0]),
-		Flock:     cosmoDlsym(&dlsymNameFlock[0]),
-		Madvise:   cosmoDlsym(&dlsymNameMadvise[0]),
-		Fdatasync: cosmoDlsym(&dlsymNameFdatasync[0]),
-		Sync:      cosmoDlsym(&dlsymNameSync[0]),
-		Ioctl:     cosmoDlsym(&dlsymNameIoctl[0]),
-		Statfs:    cosmoDlsym(&dlsymNameStatfs[0]),
-		Fstatfs:   cosmoDlsym(&dlsymNameFstatfs[0]),
-		Sendfile:  cosmoDlsym(&dlsymNameSendfile[0]),
+		Fsync:       cosmoDlsym(&dlsymNameFsync[0]),
+		Ftruncate:   cosmoDlsym(&dlsymNameFtruncate[0]),
+		Truncate:    cosmoDlsym(&dlsymNameTruncate[0]),
+		Fchmod:      cosmoDlsym(&dlsymNameFchmod[0]),
+		Fchmodat:    cosmoDlsym(&dlsymNameFchmodat[0]),
+		Fchown:      cosmoDlsym(&dlsymNameFchown[0]),
+		Fchownat:    cosmoDlsym(&dlsymNameFchownat[0]),
+		Fchdir:      cosmoDlsym(&dlsymNameFchdir[0]),
+		Linkat:      cosmoDlsym(&dlsymNameLinkat[0]),
+		Symlinkat:   cosmoDlsym(&dlsymNameSymlinkat[0]),
+		Mknod:       cosmoDlsym(&dlsymNameMknod[0]),
+		Utimensat:   cosmoDlsym(&dlsymNameUtimensat[0]),
+		Flock:       cosmoDlsym(&dlsymNameFlock[0]),
+		Madvise:     cosmoDlsym(&dlsymNameMadvise[0]),
+		Fdatasync:   cosmoDlsym(&dlsymNameFdatasync[0]),
+		Sync:        cosmoDlsym(&dlsymNameSync[0]),
+		Ioctl:       cosmoDlsym(&dlsymNameIoctl[0]),
+		Tcflush:     cosmoDlsym(&dlsymNameTcflush[0]),
+		Tcdrain:     cosmoDlsym(&dlsymNameTcdrain[0]),
+		Tcsendbreak: cosmoDlsym(&dlsymNameTcsendbreak[0]),
+		Tcflow:      cosmoDlsym(&dlsymNameTcflow[0]),
+		Statfs:      cosmoDlsym(&dlsymNameStatfs[0]),
+		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
+		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 
 		Chroot:       cosmoDlsym(&dlsymNameChroot[0]),
 		Setuid:       cosmoDlsym(&dlsymNameSetuid[0]),

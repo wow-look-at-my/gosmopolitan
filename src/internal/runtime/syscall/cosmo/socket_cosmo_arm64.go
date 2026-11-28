@@ -131,6 +131,30 @@ func darwinSetNoSigpipe(fd uintptr) {
 	}
 }
 
+// Apple's names for both socket buffer sizes, and the size Linux gives a
+// socket by default (net.core.wmem_default and rmem_default).
+const (
+	appleSO_SNDBUF           = 0x1001
+	appleSO_RCVBUF           = 0x1002
+	linuxSocketBufferDefault = 212992
+	linuxSOCK_STREAM         = 1
+)
+
+// darwinSetUnixBuffers gives a new unix stream socket the buffers Linux
+// gives one. A socket accept returns takes its sizes from the listener. Best
+// effort, as darwinSetNoSigpipe is: a socket that keeps the host's size
+// still works.
+//
+//go:nosplit
+func darwinSetUnixBuffers(fd, domain, typ uintptr) {
+	if darwinFns.Setsockopt == 0 || domain != linuxAF_UNIX || typ != linuxSOCK_STREAM {
+		return
+	}
+	size := uint32(linuxSocketBufferDefault)
+	darwinLibcCall6(darwinFns.Setsockopt, fd, appleSOL_SOCKET, appleSO_SNDBUF, uintptr(unsafe.Pointer(&size)), 4, 0)
+	darwinLibcCall6(darwinFns.Setsockopt, fd, appleSOL_SOCKET, appleSO_RCVBUF, uintptr(unsafe.Pointer(&size)), 4, 0)
+}
+
 // darwinCloseFd closes a descriptor during error cleanup.
 //
 //go:nosplit
@@ -160,6 +184,7 @@ func darwinSocket(domain, typ, proto uintptr) (r1, r2, errno uintptr) {
 		return ^uintptr(0), 0, e
 	}
 	darwinSetNoSigpipe(fd)
+	darwinSetUnixBuffers(fd, domain, atyp)
 	return fd, 0, 0
 }
 
@@ -185,6 +210,7 @@ func darwinSocketpair(domain, typ, proto, sv uintptr) (r1, r2, errno uintptr) {
 			return ^uintptr(0), 0, e
 		}
 		darwinSetNoSigpipe(uintptr(fd))
+		darwinSetUnixBuffers(uintptr(fd), domain, atyp)
 	}
 	return 0, 0, 0
 }

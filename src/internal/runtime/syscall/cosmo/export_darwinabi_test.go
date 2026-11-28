@@ -36,6 +36,10 @@ const (
 	AppleTIOCPTYUNLKForTest  = appleTIOCPTYUNLK
 	AppleTIOCPTYGNAMEForTest = appleTIOCPTYGNAME
 
+	// Linux's pty pair, served over that trio.
+	LinuxTIOCGPTNForTest   = linuxTIOCGPTN
+	LinuxTIOCSPTLCKForTest = linuxTIOCSPTLCK
+
 	LinuxTCGETSForTest  = linuxTCGETS
 	LinuxTCSETSForTest  = linuxTCSETS
 	LinuxTCSETSWForTest = linuxTCSETSW
