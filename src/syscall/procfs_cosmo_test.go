@@ -315,6 +315,41 @@ func TestDevPtsHostPath(t *testing.T) {
 	}
 }
 
+// TestAppleKinfoProc fills a kinfo_proc at the offsets of each field and
+// reads it back. golang.org/x/sys/unix's KinfoProc for darwin/arm64 gives the
+// same offsets, and the runtimeprobe procfs check reads a live one on a Mac.
+func TestAppleKinfoProc(t *testing.T) {
+	raw := make([]byte, 0x288)
+	binary.LittleEndian.PutUint64(raw[0:], 1700000000)
+	binary.LittleEndian.PutUint32(raw[8:], 250000)
+	raw[36] = 4
+	binary.LittleEndian.PutUint32(raw[40:], 4321)
+	raw[242] = 0xfb
+	copy(raw[243:], "sixteen-char-nam")
+	for offset, value := range map[int]uint32{392: 501, 396: 503, 400: 20, 404: 22, 420: 502, 428: 21, 560: 1, 564: 4300, 572: 0x10000003, 576: 4301} {
+		binary.LittleEndian.PutUint32(raw[offset:], value)
+	}
+	got, ok := syscall.AppleKinfoProcForTest(raw)
+	want := syscall.AppleKinfoForTest{
+		Pid: 4321, Ppid: 1, Pgid: 4300, Tpgid: 4301, Nice: -5, Name: "sixteen-char-nam", State: 'T',
+		Uid: 501, Euid: 502, Suid: 503, Gid: 20, Egid: 21, Sgid: 22, Tty: 0x10000003,
+		StartSec: 1700000000, StartUsec: 250000,
+	}
+	if !ok || got != want {
+		t.Errorf("kinfo_proc read as %+v, %v\nwant %+v", got, ok, want)
+	}
+
+	// A process with no terminal, and a state the letters S and R share.
+	binary.LittleEndian.PutUint32(raw[572:], 0xffffffff)
+	raw[36] = 2
+	if got, _ := syscall.AppleKinfoProcForTest(raw); got.Tty != 0 || got.State != 'S' {
+		t.Errorf("no terminal and a live state read as tty %#x, state %c", got.Tty, got.State)
+	}
+	if _, ok := syscall.AppleKinfoProcForTest(raw[:0x287]); ok {
+		t.Error("a buffer one byte short was read as a kinfo_proc")
+	}
+}
+
 func TestAppleProcargs(t *testing.T) {
 	raw := binary.LittleEndian.AppendUint32(nil, 2)
 	raw = append(raw, "/bin/prog\x00\x00\x00\x00prog\x00-flag\x00HOME=/x\x00"...)
