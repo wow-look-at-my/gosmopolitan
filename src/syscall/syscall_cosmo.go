@@ -74,6 +74,22 @@ func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno) {
 		r1, r2, errno = w.Syscall6(trap, a1, a2, a3, 0, 0, 0)
 		return r1, r2, Errno(errno)
 	}
+	if darwinPollTrap(trap) {
+		return darwinPollSyscall(a1, a2, a3)
+	}
+	if ptyPeerTrap(trap, a2) {
+		return ptyPeer(a1, a3)
+	}
+	if hostPathTrap(trap, a1, a2) {
+		if r1, r2, err, served := hostPathSyscall(trap, a1, a2, a3, 0, 0, 0); served {
+			return r1, r2, err
+		}
+	}
+	if procDirTrap(trap, a1) {
+		if r1, r2, err, served := procDirSyscall(trap, a1, a2, a3); served {
+			return r1, r2, err
+		}
+	}
 	if darwinLinuxStatfs(trap, a3) {
 		return darwinStatfsLinux(trap, a1, a2)
 	}
@@ -107,6 +123,22 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 		var errno uintptr
 		r1, r2, errno = w.Syscall6(trap, a1, a2, a3, a4, a5, a6)
 		return r1, r2, Errno(errno)
+	}
+	if darwinPollTrap(trap) {
+		return darwinPollSyscall(a1, a2, a3)
+	}
+	if ptyPeerTrap(trap, a2) {
+		return ptyPeer(a1, a3)
+	}
+	if hostPathTrap(trap, a1, a2) {
+		if r1, r2, err, served := hostPathSyscall(trap, a1, a2, a3, a4, a5, a6); served {
+			return r1, r2, err
+		}
+	}
+	if procDirTrap(trap, a1) {
+		if r1, r2, err, served := procDirSyscall(trap, a1, a2, a3); served {
+			return r1, r2, err
+		}
 	}
 	if darwinLinuxStatfs(trap, a3) {
 		return darwinStatfsLinux(trap, a1, a2)

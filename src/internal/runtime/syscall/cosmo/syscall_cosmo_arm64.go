@@ -109,10 +109,15 @@ type DarwinFns struct {
 	Fdatasync uintptr
 	Sync      uintptr
 	// Ioctl is VARIADIC: it must be called through darwinCallVariadic1, never darwinCall.
-	Ioctl    uintptr
-	Statfs   uintptr
-	Fstatfs  uintptr
-	Sendfile uintptr
+	Ioctl uintptr
+	// Those libc calls behind TCFLSH, TCSBRK and TCXONC.
+	Tcflush     uintptr
+	Tcdrain     uintptr
+	Tcsendbreak uintptr
+	Tcflow      uintptr
+	Statfs      uintptr
+	Fstatfs     uintptr
+	Sendfile    uintptr
 
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
