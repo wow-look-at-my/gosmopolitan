@@ -115,9 +115,15 @@ type DarwinFns struct {
 	Tcdrain     uintptr
 	Tcsendbreak uintptr
 	Tcflow      uintptr
-	Statfs      uintptr
-	Fstatfs     uintptr
-	Sendfile    uintptr
+	// Tcgetsid backs TIOCGSID.
+	Tcgetsid uintptr
+	Getsid   uintptr
+	Msync    uintptr
+	Mlock    uintptr
+	Munlock  uintptr
+	Statfs   uintptr
+	Fstatfs  uintptr
+	Sendfile uintptr
 
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
@@ -207,6 +213,10 @@ const (
 	sysSETREUID     = 145
 	sysSETUID       = 146
 	sysGETPGID      = 155
+	sysGETSID       = 156
+	sysMSYNC        = 227
+	sysMLOCK        = 228
+	sysMUNLOCK      = 229
 	sysGETGROUPS    = 158
 	sysSETGROUPS    = 159
 	sysUNAME        = 160
@@ -562,6 +572,18 @@ func syscall6SlowDarwin(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uint
 		return darwinCall(darwinFns.Setregid, a1, a2, 0, 0, 0, 0)
 	case sysGETPGID:
 		return darwinCall(darwinFns.Getpgid, a1, 0, 0, 0, 0, 0)
+	case sysGETSID:
+		return darwinCall(darwinFns.Getsid, a1, 0, 0, 0, 0, 0)
+	case sysMLOCK:
+		return darwinCall(darwinFns.Mlock, a1, a2, 0, 0, 0, 0)
+	case sysMUNLOCK:
+		return darwinCall(darwinFns.Munlock, a1, a2, 0, 0, 0, 0)
+	case sysMSYNC:
+		flags, ok := DarwinMsyncFlags(a3)
+		if !ok {
+			return ^uintptr(0), 0, darwinEINVAL
+		}
+		return darwinCall(darwinFns.Msync, a1, a2, flags, 0, 0, 0)
 	case sysGETGROUPS:
 		// gid_t is a 32-bit unsigned integer on both systems.
 		return darwinCall(darwinFns.Getgroups, a1, a2, 0, 0, 0, 0)

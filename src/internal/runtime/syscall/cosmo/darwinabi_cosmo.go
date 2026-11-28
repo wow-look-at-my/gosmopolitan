@@ -345,6 +345,15 @@ const (
 	linuxTCXONC = 0x540a
 	linuxTCFLSH = 0x540b
 
+	// The session of a terminal. Apple answers it through tcgetsid.
+	linuxTIOCGSID = 0x5429
+
+	// The line discipline. Only the terminal discipline is served, and it is zero on both.
+	linuxTIOCSETD = 0x5423
+	linuxTIOCGETD = 0x5424
+	appleTIOCSETD = 0x8004741b
+	appleTIOCGETD = 0x4004741a
+
 	// A signal for the foreground group of a pty, sent from its master.
 	linuxTIOCSIG = 0x40045436
 	appleTIOCSIG = 0x2000745f
@@ -364,6 +373,29 @@ func DarwinQueueSelector(linux uintptr) (uintptr, bool) {
 		return 0, false
 	}
 	return linux + 1, true
+}
+
+// msync flags. MS_ASYNC and MS_INVALIDATE have one value on both systems.
+const (
+	linuxMS_ASYNC      = 0x1
+	linuxMS_INVALIDATE = 0x2
+	linuxMS_SYNC       = 0x4
+	appleMS_SYNC       = 0x10
+)
+
+// DarwinMsyncFlags maps the flags of a Linux msync to Apple's. It refuses a
+// flag that Linux does not define.
+//
+//go:nosplit
+func DarwinMsyncFlags(linux uintptr) (uintptr, bool) {
+	if linux&^(linuxMS_ASYNC|linuxMS_INVALIDATE|linuxMS_SYNC) != 0 {
+		return 0, false
+	}
+	apple := linux & (linuxMS_ASYNC | linuxMS_INVALIDATE)
+	if linux&linuxMS_SYNC != 0 {
+		apple |= appleMS_SYNC
+	}
+	return apple, true
 }
 
 // DarwinPtySignal maps the signal a Linux TIOCSIG names to Apple's number.

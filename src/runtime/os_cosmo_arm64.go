@@ -239,6 +239,11 @@ var (
 	dlsymNameTcdrain     = []byte("tcdrain\x00")
 	dlsymNameTcsendbreak = []byte("tcsendbreak\x00")
 	dlsymNameTcflow      = []byte("tcflow\x00")
+	dlsymNameTcgetsid    = []byte("tcgetsid\x00")
+	dlsymNameGetsid      = []byte("getsid\x00")
+	dlsymNameMsync       = []byte("msync\x00")
+	dlsymNameMlock       = []byte("mlock\x00")
+	dlsymNameMunlock     = []byte("munlock\x00")
 	dlsymNameMincore     = []byte("mincore\x00")
 	dlsymNameMadvise     = []byte("madvise\x00")
 	dlsymNameSysctl      = []byte("sysctl\x00")
@@ -404,6 +409,11 @@ func osArchInit() {
 		Tcdrain:     cosmoDlsym(&dlsymNameTcdrain[0]),
 		Tcsendbreak: cosmoDlsym(&dlsymNameTcsendbreak[0]),
 		Tcflow:      cosmoDlsym(&dlsymNameTcflow[0]),
+		Tcgetsid:    cosmoDlsym(&dlsymNameTcgetsid[0]),
+		Getsid:      cosmoDlsym(&dlsymNameGetsid[0]),
+		Msync:       cosmoDlsym(&dlsymNameMsync[0]),
+		Mlock:       cosmoDlsym(&dlsymNameMlock[0]),
+		Munlock:     cosmoDlsym(&dlsymNameMunlock[0]),
 		Statfs:      cosmoDlsym(&dlsymNameStatfs[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),

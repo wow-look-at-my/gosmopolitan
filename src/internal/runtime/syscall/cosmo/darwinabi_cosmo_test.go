@@ -260,6 +260,28 @@ func TestDarwinQueueSelector(t *testing.T) {
 	}
 }
 
+func TestDarwinMsyncFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		linux, apple uintptr
+	}{
+		{"none", 0, 0},
+		{"MS_ASYNC", 0x1, 0x1},
+		{"MS_INVALIDATE", 0x2, 0x2},
+		{"MS_SYNC", 0x4, 0x10},
+		{"MS_SYNC|MS_INVALIDATE", 0x6, 0x12},
+	} {
+		got, ok := cosmo.DarwinMsyncFlags(tc.linux)
+		if !ok || got != tc.apple {
+			t.Errorf("%s: %#x -> %#x, %v, want %#x", tc.name, tc.linux, got, ok, tc.apple)
+		}
+	}
+	// Apple's MS_SYNC is a bit Linux does not define.
+	if got, ok := cosmo.DarwinMsyncFlags(0x10); ok {
+		t.Errorf("flag 0x10 is not a Linux msync flag, but maps to %#x", got)
+	}
+}
+
 func TestDarwinPtySignal(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

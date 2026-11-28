@@ -200,19 +200,32 @@ func darwinIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 		if !ok {
 			return ^uintptr(0), 0, darwinEINVAL
 		}
-		return darwinCall(darwinFns.Tcflush, fd, queue, 0, 0, 0, 0)
+		return darwinCallInt(darwinFns.Tcflush, fd, queue)
 	case linuxTCXONC:
 		action, ok := DarwinFlowAction(arg)
 		if !ok {
 			return ^uintptr(0), 0, darwinEINVAL
 		}
-		return darwinCall(darwinFns.Tcflow, fd, action, 0, 0, 0, 0)
+		return darwinCallInt(darwinFns.Tcflow, fd, action)
 	case linuxTCSBRK:
 		// Linux sends a break for a zero and only drains for any other value.
 		if arg == 0 {
-			return darwinCall(darwinFns.Tcsendbreak, fd, 0, 0, 0, 0, 0)
+			return darwinCallInt(darwinFns.Tcsendbreak, fd, 0)
 		}
-		return darwinCall(darwinFns.Tcdrain, fd, 0, 0, 0, 0, 0)
+		return darwinCallInt(darwinFns.Tcdrain, fd, 0)
+	case linuxTIOCGSID:
+		return darwinTtySession(fd, arg)
+	case linuxTIOCGETD:
+		return darwinGetDiscipline(fd, arg)
+	case linuxTIOCSETD:
+		// A discipline other than the terminal's has no Apple number here.
+		if arg == 0 {
+			return ^uintptr(0), 0, darwinEFAULT
+		}
+		if *(*int32)(unsafe.Pointer(arg)) != 0 {
+			return ^uintptr(0), 0, darwinEINVAL
+		}
+		return darwinCallVariadic1(darwinFns.Ioctl, fd, appleTIOCSETD, arg)
 	case linuxTIOCSIG:
 		signal, ok := DarwinPtySignal(arg)
 		if !ok {
@@ -227,6 +240,56 @@ func darwinIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 		return darwinSetNonblock(fd, arg)
 	}
 	return ^uintptr(0), 0, darwinENOSYS
+}
+
+// darwinCallInt calls a libc function that returns a C int.
+//
+//go:nosplit
+func darwinCallInt(fn, a1, a2 uintptr) (r1, r2, errno uintptr) {
+	if fn == 0 {
+		return ^uintptr(0), 0, darwinENOSYS
+	}
+	result := int32(darwinLibcCall6(fn, a1, a2, 0, 0, 0, 0))
+	if result == -1 {
+		return ^uintptr(0), 0, darwinErrno()
+	}
+	return uintptr(result), 0, 0
+}
+
+// darwinTtySession serves Linux's TIOCGSID: the session whose controlling
+// terminal fd is. Apple's libc answers it as tcgetsid.
+//
+//go:nosplit
+func darwinTtySession(fd, arg uintptr) (r1, r2, errno uintptr) {
+	if arg == 0 {
+		return ^uintptr(0), 0, darwinEFAULT
+	}
+	session, _, failure := darwinCallInt(darwinFns.Tcgetsid, fd, 0)
+	if failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	*(*int32)(unsafe.Pointer(arg)) = int32(session)
+	return 0, 0, 0
+}
+
+// darwinGetDiscipline serves Linux's TIOCGETD. It answers for the terminal
+// discipline alone, which is zero on both systems.
+//
+//go:nosplit
+func darwinGetDiscipline(fd, arg uintptr) (r1, r2, errno uintptr) {
+	if arg == 0 {
+		return ^uintptr(0), 0, darwinEFAULT
+	}
+	var discipline int32
+	if _, _, failure := darwinCallVariadic1(darwinFns.Ioctl, fd, appleTIOCGETD,
+		uintptr(unsafe.Pointer(&discipline))); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	if discipline != 0 {
+		return ^uintptr(0), 0, darwinEINVAL
+	}
+	*(*int32)(unsafe.Pointer(arg)) = 0
+	return 0, 0, 0
 }
 
 // darwinSetNonblock serves Linux's FIONBIO: a nonzero int at arg makes the

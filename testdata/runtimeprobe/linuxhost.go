@@ -251,10 +251,13 @@ const (
 
 	linuxTCIOFLUSH = 2
 
-	ptySignalRequest = 0x40045436 // TIOCSIG
-	ptyPeerRequest   = 0x5441     // TIOCGPTPEER
-	linuxTCOOFF      = 0
-	linuxTCOON       = 1
+	ttySetDiscipline  = 0x5423     // TIOCSETD
+	ttyGetDiscipline  = 0x5424     // TIOCGETD
+	ttySessionRequest = 0x5429     // TIOCGSID
+	ptySignalRequest  = 0x40045436 // TIOCSIG
+	ptyPeerRequest    = 0x5441     // TIOCGPTPEER
+	linuxTCOOFF       = 0
+	linuxTCOON        = 1
 )
 
 // fdFlags reads one set of descriptor flags with fcntl.
@@ -296,6 +299,12 @@ func checkTtyControl() {
 	if err := syscall.Ioctl(sfd, linuxTCFLSH, 3); err != syscall.EINVAL {
 		s.do("TCFLSH of no queue", fmt.Errorf("got %v, want EINVAL", err))
 	}
+
+	discipline := int32(-1)
+	if s.do("TIOCGETD", syscall.Ioctl(sfd, ttyGetDiscipline, uintptr(unsafe.Pointer(&discipline)))) && discipline != 0 {
+		s.do("TIOCGETD", fmt.Errorf("a new terminal has discipline %d, want the terminal discipline 0", discipline))
+	}
+	s.do("TIOCSETD", syscall.Ioctl(sfd, ttySetDiscipline, uintptr(unsafe.Pointer(&off))))
 
 	// No process has this pty as its terminal, so the signal reaches nobody.
 	s.do("TIOCSIG", syscall.Ioctl(mfd, ptySignalRequest, uintptr(syscall.SIGINT)))
@@ -357,6 +366,122 @@ func checkTtyControl() {
 		}
 	}
 	s.finish("a pty drains, stops, flushes and takes packet mode by its Linux requests")
+}
+
+// ttySessionMarker starts the line the ttysid child prints.
+const ttySessionMarker = "ttysid"
+
+// ttySessionChild is the RUNTIMEPROBE_CHILD=ttysid mode. Its standard input
+// is its controlling terminal. It prints the session TIOCGSID answers for
+// that terminal, and the session getsid answers for the process.
+func ttySessionChild() {
+	terminal := int32(-1)
+	if err := syscall.Ioctl(0, ttySessionRequest, uintptr(unsafe.Pointer(&terminal))); err != nil {
+		fmt.Println(ttySessionMarker, "TIOCGSID:", err)
+		return
+	}
+	process, _, errno := syscall.Syscall(syscall.SYS_GETSID, 0, 0, 0)
+	if errno != 0 {
+		fmt.Println(ttySessionMarker, "getsid:", errno)
+		return
+	}
+	fmt.Println(ttySessionMarker, terminal, int(process))
+}
+
+// checkLinuxCalls makes the calls a program written for Linux makes about
+// its session and its mapped memory: getsid, TIOCGSID, msync, mlock, munlock.
+func checkLinuxCalls() {
+	s := &softStep{name: "linuxcalls", soft: cosmoHostOS() == "windows"}
+
+	own, _, errno := syscall.Syscall(syscall.SYS_GETSID, 0, 0, 0)
+	if errno != 0 {
+		s.do("getsid", errno)
+	} else if byPid, _, errno := syscall.Syscall(syscall.SYS_GETSID, uintptr(os.Getpid()), 0, 0); errno != 0 || byPid != own {
+		s.do("getsid by pid", fmt.Errorf("got %d, %v, want %d", int(byPid), errno, int(own)))
+	}
+
+	checkTtySession(s)
+	checkMappedFile(s)
+	s.finish("getsid, TIOCGSID, msync, mlock and munlock answer as they do on Linux")
+}
+
+// checkTtySession starts a child as the leader of a new session on a pty.
+// The terminal's session and the child's session must then be one number.
+func checkTtySession(s *softStep) {
+	master, slave, ok := openLinuxPty(s)
+	if !ok {
+		return
+	}
+	defer master.Close()
+	defer slave.Close()
+	cmd, _, bad := selfCommand(s.name, ttySessionMarker)
+	if bad {
+		s.bad = true
+		return
+	}
+	var stdout strings.Builder
+	cmd.Stdin = slave
+	cmd.Stdout = &stdout
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if !s.do("start a child on the pty", cmd.Start()) {
+		return
+	}
+	failure, completed := waitBounded(s.name, cmd)
+	if !completed {
+		s.bad = true
+		return
+	}
+	if !s.do("the child on the pty", failure) {
+		return
+	}
+	fields := strings.Fields(stdout.String())
+	if len(fields) != 3 || fields[0] != ttySessionMarker || fields[1] != fields[2] || fields[1] == "0" {
+		s.do("TIOCGSID", fmt.Errorf("the child printed %q, want the marker and one session twice", stdout.String()))
+	}
+}
+
+// checkMappedFile writes through a shared mapping and reads the file back
+// after msync. It locks and unlocks the same page.
+func checkMappedFile(s *softStep) {
+	file, err := os.CreateTemp("", "rp-msync")
+	if !s.do("create a file to map", err) {
+		return
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	size := os.Getpagesize()
+	if !s.do("ftruncate", file.Truncate(int64(size))) {
+		return
+	}
+	mapped, err := syscall.Mmap(int(file.Fd()), 0, size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+	if !s.do("mmap", err) {
+		return
+	}
+	defer syscall.Munmap(mapped)
+	address, length := uintptr(unsafe.Pointer(&mapped[0])), uintptr(size)
+	copy(mapped, "synced")
+
+	for _, call := range []struct {
+		name  string
+		trap  uintptr
+		flags uintptr
+	}{
+		{"mlock", syscall.SYS_MLOCK, 0},
+		{"msync MS_SYNC", syscall.SYS_MSYNC, 0x4},
+		{"msync MS_ASYNC", syscall.SYS_MSYNC, 0x1},
+		{"munlock", syscall.SYS_MUNLOCK, 0},
+	} {
+		if _, _, errno := syscall.Syscall(call.trap, address, length, call.flags); errno != 0 {
+			s.do(call.name, errno)
+		}
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_MSYNC, address, length, 0x10); errno != syscall.EINVAL {
+		s.do("msync with a flag Linux does not define", fmt.Errorf("got %v, want EINVAL", errno))
+	}
+	content, err := os.ReadFile(file.Name())
+	if s.do("read the file back", err) && !bytes.HasPrefix(content, []byte("synced")) {
+		s.do("msync", fmt.Errorf("the file starts %q after the mapping wrote %q", content[:min(len(content), 6)], "synced"))
+	}
 }
 
 // procFields reads a /proc file and splits it into fields.
