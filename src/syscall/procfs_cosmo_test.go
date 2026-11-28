@@ -3,6 +3,8 @@
 
 package syscall_test
 
+import _ "embed"
+
 import (
 	"encoding/binary"
 	"os"
@@ -31,14 +33,7 @@ func TestProcHostFiles(t *testing.T) {
 			"cpu0 100 1 50 800 0 0 0 0 0 0\n" +
 			"cpu1 200 2 60 700 0 0 0 0 0 0\n" +
 			"btime 1000000\n"},
-		{"/proc/meminfo", "MemTotal:       16777216 kB\n" +
-			"MemFree:         1048576 kB\n" +
-			"MemAvailable:    6291456 kB\n" +
-			"Cached:          3145728 kB\n" +
-			"Active:          5242880 kB\n" +
-			"Inactive:        5242880 kB\n" +
-			"SwapTotal:       2097152 kB\n" +
-			"SwapFree:        1048576 kB\n"},
+		{"/proc/meminfo", testProcHostFilesYml},
 		{"/proc/loadavg", "1.23 0.45 0.06 1/2 0\n"},
 		{"/proc/uptime", "250.50 15.00\n"},
 		{"/proc/cpuinfo", "processor\t: 0\nmodel name\t: Test CPU\n\nprocessor\t: 1\nmodel name\t: Test CPU\n\n"},
@@ -78,9 +73,7 @@ func TestProcPidFiles(t *testing.T) {
 		t.Errorf("stat has %d fields, want Linux's 52", len(fields))
 	}
 
-	wantStatus := "Name:\ta-name-of-twent\nState:\tR (running)\nTgid:\t7\nPid:\t7\nPPid:\t1\n" +
-		"Uid:\t501\t502\t503\t502\nGid:\t20\t21\t22\t21\n" +
-		"VmSize:\t 4194304 kB\nVmRSS:\t   32768 kB\nThreads:\t9\n"
+	wantStatus := testProcPidFilesYml
 	if got := procRead(t, "/proc/7/status"); got != wantStatus {
 		t.Errorf("status:\n got %q\nwant %q", got, wantStatus)
 	}
@@ -329,3 +322,9 @@ func TestDarwinPoll(t *testing.T) {
 		t.Errorf("no descriptors: found %d, %v", found, failure)
 	}
 }
+
+//go:embed testdata/test-proc-host-files.yml
+var testProcHostFilesYml string
+
+//go:embed testdata/test-proc-pid-files.yml
+var testProcPidFilesYml string
