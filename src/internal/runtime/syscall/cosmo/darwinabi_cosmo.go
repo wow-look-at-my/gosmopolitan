@@ -306,11 +306,78 @@ const (
 	appleTIOCNOTTY  = 0x20007471
 	appleFIONREAD   = 0x4004667F
 
-	// The pty grant/unlock/name trio has no Linux spelling to translate FROM.
+	// Apple's pty grant/unlock/name trio. A caller may pass them unchanged.
 	appleTIOCPTYGRANT = 0x20007454
 	appleTIOCPTYUNLK  = 0x20007452
 	appleTIOCPTYGNAME = 0x40807453
+
+	// Linux's pty pair. Neither has one Apple request: darwinPtyIoctl serves both over the trio.
+	linuxTIOCGPTN   = 0x80045430
+	linuxTIOCSPTLCK = 0x40045431
 )
+
+// DarwinPtyNameSize is the size of the buffer TIOCPTYGNAME fills.
+const DarwinPtyNameSize = 128
+
+// darwinPtyPrefix is the path every pty slave has on a macOS host, ahead of its number.
+const darwinPtyPrefix = "/dev/ttys"
+
+// DarwinPtyNumber reads the number Linux's TIOCGPTN answers out of the name
+// Apple's TIOCPTYGNAME wrote: /dev/ttys003 is a later pty. It refuses a
+// name of any other shape, because a guessed number would name another terminal.
+//
+//go:nosplit
+func DarwinPtyNumber(name *[DarwinPtyNameSize]byte) (uint32, bool) {
+	for idx := 0; idx < len(darwinPtyPrefix); idx++ {
+		if name[idx] != darwinPtyPrefix[idx] {
+			return 0, false
+		}
+	}
+	var number uint32
+	digits := 0
+	for idx := len(darwinPtyPrefix); idx < len(name); idx++ {
+		char := name[idx]
+		if char == 0 {
+			return number, digits > 0
+		}
+		if char < '0' || char > '9' || digits == 9 {
+			return 0, false
+		}
+		number = number*10 + uint32(char-'0')
+		digits++
+	}
+	return 0, false
+}
+
+// DarwinPtyPath writes the macOS path of Linux's /dev/pts/<number> into dst
+// and reports its length: a later pty is /dev/ttys003. The kernel pads the
+// number to digits and a wider number keeps every digit.
+func DarwinPtyPath(dst []byte, number uint32) int {
+	var digits [10]byte
+	count := 0
+	for {
+		digits[count] = byte('0' + number%10)
+		count++
+		number /= 10
+		if number == 0 {
+			break
+		}
+	}
+	for count < 3 {
+		digits[count] = '0'
+		count++
+	}
+	if len(dst) < len(darwinPtyPrefix)+count {
+		return 0
+	}
+	length := copy(dst, darwinPtyPrefix)
+	for count > 0 {
+		count--
+		dst[length] = digits[count]
+		length++
+	}
+	return length
+}
 
 // The termios requests.
 const (

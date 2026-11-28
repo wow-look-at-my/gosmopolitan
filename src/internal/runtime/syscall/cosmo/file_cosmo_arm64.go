@@ -190,7 +190,55 @@ func darwinIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 	if _, ok := darwinXlatTermiosIoctl(req); ok {
 		return darwinTermiosIoctl(fd, req, arg)
 	}
+	switch uint32(req) {
+	case linuxTIOCSPTLCK:
+		return darwinPtyLock(fd, arg)
+	case linuxTIOCGPTN:
+		return darwinPtyNumber(fd, arg)
+	}
 	return ^uintptr(0), 0, darwinENOSYS
+}
+
+// darwinPtyLock serves Linux's TIOCSPTLCK on a pty master. Linux unlocks a
+// pty with a zero and that is the whole of grantpt and unlockpt there. Apple
+// wants a grant and then an unlock. Apple has no request that locks a pty
+// again, so a nonzero argument is refused.
+//
+//go:nosplit
+func darwinPtyLock(fd, arg uintptr) (r1, r2, errno uintptr) {
+	if arg == 0 {
+		return ^uintptr(0), 0, darwinEFAULT
+	}
+	if *(*int32)(unsafe.Pointer(arg)) != 0 {
+		return ^uintptr(0), 0, darwinEINVAL
+	}
+	if _, _, failure := darwinCallVariadic1(darwinFns.Ioctl, fd, appleTIOCPTYGRANT, 0); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	return darwinCallVariadic1(darwinFns.Ioctl, fd, appleTIOCPTYUNLK, 0)
+}
+
+// darwinPtyNumber serves Linux's TIOCGPTN on a pty master: the number of the
+// pty, which the caller puts after /dev/pts/. Apple answers with a name, and
+// the number is the one in that name. The syscall package turns
+// /dev/pts/<number> back into the name (syscall/devpts_cosmo.go).
+//
+//go:nosplit
+func darwinPtyNumber(fd, arg uintptr) (r1, r2, errno uintptr) {
+	if arg == 0 {
+		return ^uintptr(0), 0, darwinEFAULT
+	}
+	var name [DarwinPtyNameSize]byte
+	if _, _, failure := darwinCallVariadic1(darwinFns.Ioctl, fd, appleTIOCPTYGNAME,
+		uintptr(unsafe.Pointer(&name))); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	number, ok := DarwinPtyNumber(&name)
+	if !ok {
+		return ^uintptr(0), 0, darwinEIO
+	}
+	*(*uint32)(unsafe.Pointer(arg)) = number
+	return 0, 0, 0
 }
 
 // darwinTermiosIoctl serves TCGETS and the TCSETS forms over

@@ -1,0 +1,331 @@
+// Copyright The Go Authors. All rights reserved. Use of this source code is
+// governed by a BSD-style license that can be found in the LICENSE file.
+
+package syscall_test
+
+import (
+	"encoding/binary"
+	"os"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+// The /proc files a macOS host serves are text built from numbers the host reports.
+
+var procHost syscall.ProcFakeHost
+
+func procRead(t *testing.T, path string) string {
+	t.Helper()
+	text, failure := syscall.ProcReadForTest(procHost, path)
+	if failure != 0 {
+		t.Fatalf("read %s: %v", path, failure)
+	}
+	return text
+}
+
+func TestProcHostFiles(t *testing.T) {
+	for _, tc := range []struct{ path, want string }{
+		{"/proc/stat", "cpu  300 3 110 1500 0 0 0 0 0 0\n" +
+			"cpu0 100 1 50 800 0 0 0 0 0 0\n" +
+			"cpu1 200 2 60 700 0 0 0 0 0 0\n" +
+			"btime 1000000\n"},
+		{"/proc/meminfo", "MemTotal:       16777216 kB\n" +
+			"MemFree:         1048576 kB\n" +
+			"MemAvailable:    6291456 kB\n" +
+			"Cached:          3145728 kB\n" +
+			"Active:          5242880 kB\n" +
+			"Inactive:        5242880 kB\n" +
+			"SwapTotal:       2097152 kB\n" +
+			"SwapFree:        1048576 kB\n"},
+		{"/proc/loadavg", "1.23 0.45 0.06 1/2 0\n"},
+		{"/proc/uptime", "250.50 15.00\n"},
+		{"/proc/cpuinfo", "processor\t: 0\nmodel name\t: Test CPU\n\nprocessor\t: 1\nmodel name\t: Test CPU\n\n"},
+		{"/proc/net/dev", "Inter-|   Receive                                                |  Transmit\n" +
+			" face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n" +
+			"   lo0: 1000 10 1 2 0 0 0 3 2000 20 4 0 0 5 0 0\n"},
+		{"/proc/sys/kernel/hostname", "host.local\n"},
+		{"/proc/sys/kernel/osrelease", "25.0.0\n"},
+		{"/proc/sys/kernel/ostype", "Darwin\n"},
+	} {
+		if got := procRead(t, tc.path); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.path, got, tc.want)
+		}
+	}
+	// A process's own net directory holds the same table: the host has no network namespaces.
+	if got, want := procRead(t, "/proc/7/net/dev"), procRead(t, "/proc/net/dev"); got != want {
+		t.Errorf("/proc/7/net/dev differs from /proc/net/dev:\n%s", got)
+	}
+}
+
+func TestProcPidFiles(t *testing.T) {
+	// Linux keeps several bytes of a name.
+	if got, want := procRead(t, "/proc/7/comm"), "a-name-of-twent\n"; got != want {
+		t.Errorf("comm = %q, want %q", got, want)
+	}
+	if got, want := procRead(t, "/proc/self/cmdline"), "prog\x00-flag\x00"; got != want {
+		t.Errorf("cmdline = %q, want %q", got, want)
+	}
+
+	stat := procRead(t, "/proc/7/stat")
+	wantStat := "7 (a-name-of-twent) R 1 7 0 268435459 7 0 960 0 40 0 150 25 0 0 25 5 9 0 10025 4294967296 2048" +
+		strings.Repeat(" 0", 28) + "\n"
+	if stat != wantStat {
+		t.Errorf("stat:\n got %q\nwant %q", stat, wantStat)
+	}
+	if fields := strings.Fields(stat); len(fields) != 52 {
+		t.Errorf("stat has %d fields, want Linux's 52", len(fields))
+	}
+
+	wantStatus := "Name:\ta-name-of-twent\nState:\tR (running)\nTgid:\t7\nPid:\t7\nPPid:\t1\n" +
+		"Uid:\t501\t502\t503\t502\nGid:\t20\t21\t22\t21\n" +
+		"VmSize:\t 4194304 kB\nVmRSS:\t   32768 kB\nThreads:\t9\n"
+	if got := procRead(t, "/proc/7/status"); got != wantStatus {
+		t.Errorf("status:\n got %q\nwant %q", got, wantStatus)
+	}
+
+	// A process of another user shows who it is and nothing about what it uses.
+	other := procRead(t, "/proc/1/status")
+	if !strings.HasPrefix(other, "Name:\tlaunchd\nState:\tS (sleeping)\n") || strings.Contains(other, "Vm") {
+		t.Errorf("status of another user's process:\n%q", other)
+	}
+	if fields := strings.Fields(procRead(t, "/proc/1/stat")); len(fields) != 52 || fields[13] != "0" {
+		t.Errorf("stat of another user's process: %q", fields)
+	}
+	if _, failure := syscall.ProcReadForTest(procHost, "/proc/1/cmdline"); failure != syscall.EACCES {
+		t.Errorf("cmdline of another user's process: %v, want EACCES", failure)
+	}
+}
+
+func TestProcLinks(t *testing.T) {
+	for _, tc := range []struct{ path, want string }{
+		{"/proc/self", "7"},
+		{"/proc/self/cwd", "/work/dir"},
+		{"/proc/7/exe", "/bin/prog"},
+		{"/proc/7/root", "/"},
+		{"/proc/self/fd/5", "/work/dir/file"},
+	} {
+		got, failure := syscall.ProcReadlinkForTest(procHost, tc.path)
+		if failure != 0 || got != tc.want {
+			t.Errorf("readlink %s = %q, %v, want %q", tc.path, got, failure, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		path string
+		want syscall.Errno
+	}{
+		{"/proc/stat", syscall.EINVAL},
+		{"/proc/1/cwd", syscall.EACCES},
+		{"/proc/self/fd/9", syscall.ENOENT},
+		{"/proc/1/fd/0", syscall.EACCES},
+	} {
+		if _, failure := syscall.ProcReadlinkForTest(procHost, tc.path); failure != tc.want {
+			t.Errorf("readlink %s: %v, want %v", tc.path, failure, tc.want)
+		}
+	}
+}
+
+func TestProcLookupRefuses(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want syscall.Errno
+	}{
+		{"/proc/99", syscall.ENOENT},
+		{"/proc/7/nope", syscall.ENOENT},
+		{"/proc/nope", syscall.ENOENT},
+		{"/proc/stat/more", syscall.ENOTDIR},
+		{"/proc/../etc/passwd", syscall.ENOENT},
+		{"/proc/07", syscall.ENOENT},
+		{"/proc/sys/vm", syscall.ENOENT},
+		{"/proc", syscall.EISDIR},
+	} {
+		if _, failure := syscall.ProcReadForTest(procHost, tc.path); failure != tc.want {
+			t.Errorf("read %s: %v, want %v", tc.path, failure, tc.want)
+		}
+	}
+	for path, want := range map[string]bool{
+		"/proc": true, "/proc/": true, "/proc/1": true, "/process": false, "/pro": false, "/dev/proc": false,
+	} {
+		if got := syscall.ProcPathForTest(path); got != want {
+			t.Errorf("procPath(%q) = %v, want %v", path, got, want)
+		}
+		if got := syscall.HostPathUnderForTest(path, "/proc"); got != want {
+			t.Errorf("hostPathUnder(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+func TestProcDirectories(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{"/proc", []string{"cpuinfo", "loadavg", "meminfo", "net", "self", "stat", "sys", "uptime", "1", "7"}},
+		{"/proc/self", []string{"cmdline", "comm", "cwd", "exe", "fd", "net", "root", "stat", "status"}},
+		{"/proc/7/fd", []string{"0", "1", "2", "5"}},
+		{"/proc/net", []string{"dev"}},
+		{"/proc/sys", []string{"kernel"}},
+		{"/proc/sys/kernel", []string{"hostname", "osrelease", "ostype"}},
+	} {
+		// A buffer of one record at a time and a buffer of them all must list the same names.
+		for _, size := range []int{32, 4096} {
+			got, failure := syscall.ProcListForTest(procHost, tc.path, size)
+			if failure != 0 || !slices.Equal(got, tc.want) {
+				t.Errorf("list %s with %d bytes = %q, %v, want %q", tc.path, size, got, failure, tc.want)
+			}
+		}
+	}
+	if _, failure := syscall.ProcListForTest(procHost, "/proc", 16); failure != syscall.EINVAL {
+		t.Errorf("a buffer too small for one record: %v, want EINVAL", failure)
+	}
+	if _, failure := syscall.ProcListForTest(procHost, "/proc/1/fd", 4096); failure != syscall.EACCES {
+		t.Errorf("another process's descriptors: %v, want EACCES", failure)
+	}
+
+	for _, tc := range []struct {
+		path   string
+		follow bool
+		want   uint32
+	}{
+		{"/proc", true, syscall.S_IFDIR | 0555},
+		{"/proc/7", true, syscall.S_IFDIR | 0555},
+		{"/proc/stat", true, syscall.S_IFREG | 0444},
+		{"/proc/self", false, syscall.S_IFLNK | 0777},
+		{"/proc/self", true, syscall.S_IFDIR | 0555},
+		{"/proc/self/cwd", false, syscall.S_IFLNK | 0777},
+	} {
+		got, failure := syscall.ProcModeForTest(procHost, tc.path, tc.follow)
+		if failure != 0 || got != tc.want {
+			t.Errorf("mode of %s (follow %v) = %#o, %v, want %#o", tc.path, tc.follow, got, failure, tc.want)
+		}
+	}
+}
+
+func TestDevPtsHostPath(t *testing.T) {
+	for _, tc := range []struct {
+		path, want string
+		ok         bool
+	}{
+		{"/dev/pts/0", "/dev/ttys000", true},
+		{"/dev/pts/3", "/dev/ttys003", true},
+		{"/dev/pts/12", "/dev/ttys012", true},
+		{"/dev/pts/999", "/dev/ttys999", true},
+		{"/dev/pts/1234", "/dev/ttys1234", true},
+		{"/dev/pts/ptmx", "/dev/ptmx", true},
+		{"/dev/pts", "", false},
+		{"/dev/pts/", "", false},
+		{"/dev/pts/03", "", false},
+		{"/dev/pts/x", "", false},
+		{"/dev/pts/3/x", "", false},
+		{"/dev/ptsx/3", "", false},
+	} {
+		got, ok := syscall.DevPtsHostPathForTest(tc.path)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("devPtsHostPath(%q) = %q, %v, want %q, %v", tc.path, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestAppleProcargs(t *testing.T) {
+	raw := binary.LittleEndian.AppendUint32(nil, 2)
+	raw = append(raw, "/bin/prog\x00\x00\x00\x00prog\x00-flag\x00HOME=/x\x00"...)
+	if got, want := string(syscall.AppleProcargsForTest(raw)), "prog\x00-flag\x00"; got != want {
+		t.Errorf("arguments = %q, want %q", got, want)
+	}
+	// A count past the end of the buffer takes what is there and reads no further.
+	short := binary.LittleEndian.AppendUint32(nil, 5)
+	short = append(short, "/p\x00one\x00two"...)
+	if got, want := string(syscall.AppleProcargsForTest(short)), "one\x00two"; got != want {
+		t.Errorf("arguments of a cut buffer = %q, want %q", got, want)
+	}
+	if got := syscall.AppleProcargsForTest([]byte{1, 0}); got != nil {
+		t.Errorf("arguments of two bytes = %q, want none", got)
+	}
+}
+
+func TestAppleInterfaces(t *testing.T) {
+	// One address message, which carries no counters, and then one interface.
+	address := make([]byte, 24)
+	binary.LittleEndian.PutUint16(address, uint16(len(address)))
+	address[3] = 0xc
+
+	link := make([]byte, 20)
+	link[0], link[1], link[5] = byte(len(link)), syscall.AF_LINK, 3
+	copy(link[8:], "en0")
+	message := make([]byte, syscall.AppleIfMsghdr2SizeForTest, syscall.AppleIfMsghdr2SizeForTest+len(link))
+	message[3] = syscall.RTM_IFINFO2
+	data := message[syscall.AppleIfData64AtForTest:]
+	for offset, value := range map[int]uint64{24: 11, 32: 12, 40: 13, 48: 14, 56: 15, 64: 16, 72: 17, 80: 18, 96: 19} {
+		binary.LittleEndian.PutUint64(data[offset:], value)
+	}
+	message = append(message, link...)
+	binary.LittleEndian.PutUint16(message, uint16(len(message)))
+
+	got := syscall.AppleInterfacesForTest(append(address, message...))
+	want := []syscall.AppleInterfaceForTest{{
+		Name: "en0", RxPackets: 11, RxErrors: 12, TxPackets: 13, TxErrors: 14, Collisions: 15,
+		RxBytes: 16, TxBytes: 17, RxMulticast: 18, RxDrops: 19,
+	}}
+	if !slices.Equal(got, want) {
+		t.Errorf("interfaces = %+v, want %+v", got, want)
+	}
+	// A length that runs past the table ends the walk.
+	if cut := syscall.AppleInterfacesForTest(message[:len(message)-1]); len(cut) != 0 {
+		t.Errorf("a cut table gave %+v", cut)
+	}
+}
+
+// TestDarwinPoll runs the select-backed ppoll over real descriptors. Linux's
+// pselect6 reads the same sets, so the translation is tested here and the
+// runtimeprobe ppoll check proves it against a Mac's terminal.
+func TestDarwinPoll(t *testing.T) {
+	const (
+		pollIn   = 0x1
+		pollOut  = 0x4
+		pollNval = 0x20
+	)
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	readFd, writeFd := int32(reader.Fd()), int32(writer.Fd())
+	now := &syscall.Timespec{}
+
+	fds := []syscall.PollFdForTest{{Fd: readFd, Events: pollIn}, {Fd: writeFd, Events: pollOut}, {Fd: -1, Events: pollIn}}
+	found, failure := syscall.DarwinPollForTest(fds, now)
+	if failure != 0 || found != 1 || fds[0].Revents != 0 || fds[1].Revents != pollOut || fds[2].Revents != 0 {
+		t.Fatalf("an empty pipe: found %d, %v, events %+v", found, failure, fds)
+	}
+
+	if _, err := writer.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	// No timeout: the byte is there, so the wait ends at once.
+	found, failure = syscall.DarwinPollForTest(fds[:1], nil)
+	if failure != 0 || found != 1 || fds[0].Revents != pollIn {
+		t.Fatalf("a pipe with a byte: found %d, %v, events %+v", found, failure, fds[:1])
+	}
+
+	// A descriptor that is not open is named, and the others are still answered for.
+	spare, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := int32(spare.Fd())
+	spare.Close()
+	fds = []syscall.PollFdForTest{{Fd: gone, Events: pollIn}, {Fd: readFd, Events: pollIn}}
+	found, failure = syscall.DarwinPollForTest(fds, now)
+	if failure != 0 || found != 2 || fds[0].Revents != pollNval || fds[1].Revents != pollIn {
+		t.Fatalf("a closed descriptor: found %d, %v, events %+v", found, failure, fds)
+	}
+
+	if _, failure := syscall.DarwinPollForTest([]syscall.PollFdForTest{{Fd: 1024, Events: pollIn}}, now); failure != syscall.EINVAL {
+		t.Errorf("a descriptor past what select takes: %v, want EINVAL", failure)
+	}
+	if found, failure := syscall.DarwinPollForTest(nil, now); failure != 0 || found != 0 {
+		t.Errorf("no descriptors: found %d, %v", found, failure)
+	}
+}

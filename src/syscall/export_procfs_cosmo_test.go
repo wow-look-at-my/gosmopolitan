@@ -1,0 +1,226 @@
+// Copyright The Go Authors. All rights reserved. Use of this source code is
+// governed by a BSD-style license that can be found in the LICENSE file.
+
+package syscall
+
+import "unsafe"
+
+// Exports for procfs_cosmo_test.go, which has to live in package syscall_test.
+
+// ProcFakeHost answers fixed numbers. Pid 7 is the reader, pid 1 belongs to another user, and no other pid exists.
+type ProcFakeHost struct{}
+
+func (ProcFakeHost) self() int        { return 7 }
+func (ProcFakeHost) pageSize() int    { return 16384 }
+func (ProcFakeHost) cpuModel() string { return "Test CPU" }
+
+func (ProcFakeHost) pids() ([]int, Errno) { return []int{1, 7}, 0 }
+
+func (ProcFakeHost) process(pid int) (procProcess, Errno) {
+	switch pid {
+	case 1:
+		return procProcess{pid: 1, name: "launchd", state: 'S'}, 0
+	case 7:
+		return procProcess{
+			pid: 7, ppid: 1, pgid: 7, name: "a-name-of-twenty-char", state: 'R',
+			uid: 501, euid: 502, suid: 503, gid: 20, egid: 21, sgid: 22,
+			tty: 0x10000003, tpgid: 7, nice: 5, startSec: 1000100, startUsec: 250000,
+		}, 0
+	}
+	return procProcess{}, ESRCH
+}
+
+func (ProcFakeHost) task(pid int) (procTask, Errno) {
+	if pid != 7 {
+		return procTask{}, EACCES
+	}
+	return procTask{
+		virtual: 4 << 30, resident: 32 << 20, userNanos: 1500000000, systemNanos: 250000000,
+		threads: 9, running: 1, faults: 1000, pageins: 40,
+	}, 0
+}
+
+func (ProcFakeHost) cmdline(pid int) ([]byte, Errno) {
+	if pid != 7 {
+		return nil, EACCES
+	}
+	return []byte("prog\x00-flag\x00"), 0
+}
+
+func (ProcFakeHost) cwd(pid int) (string, Errno) {
+	if pid != 7 {
+		return "", EACCES
+	}
+	return "/work/dir", 0
+}
+
+func (ProcFakeHost) root(pid int) (string, Errno) { return "/", 0 }
+func (ProcFakeHost) exe(pid int) (string, Errno)  { return "/bin/prog", 0 }
+func (ProcFakeHost) fds() ([]int, Errno)          { return []int{0, 1, 2, 5}, 0 }
+
+func (ProcFakeHost) fdPath(fd int) (string, Errno) {
+	if fd != 5 {
+		return "", ENOENT
+	}
+	return "/work/dir/file", 0
+}
+
+func (ProcFakeHost) cpus() ([]procCPU, Errno) {
+	return []procCPU{{user: 100, nice: 1, system: 50, idle: 800}, {user: 200, nice: 2, system: 60, idle: 700}}, 0
+}
+
+func (ProcFakeHost) bootTime() (int64, Errno)    { return 1000000, 0 }
+func (ProcFakeHost) now() (int64, int64)         { return 1000250, 500000000 }
+func (ProcFakeHost) loadavg() ([3]uint64, Errno) { return [3]uint64{123, 45, 6}, 0 }
+
+func (ProcFakeHost) memory() (procMemory, Errno) {
+	return procMemory{
+		total: 16 << 30, free: 1 << 30, available: 6 << 30, cached: 3 << 30, active: 5 << 30, inactive: 5 << 30,
+		swapTotal: 2 << 30, swapFree: 1 << 30,
+	}, 0
+}
+
+func (ProcFakeHost) interfaces() ([]procInterface, Errno) {
+	return []procInterface{{
+		name: "lo0", rxBytes: 1000, rxPackets: 10, rxErrors: 1, rxDrops: 2, rxMulticast: 3,
+		txBytes: 2000, txPackets: 20, txErrors: 4, collisions: 5,
+	}}, 0
+}
+
+func (ProcFakeHost) kernel() (sysname, release, hostname string) {
+	return "Darwin", "25.0.0", "host.local" }
+
+// ProcReadForTest is the text of a /proc file as host serves it.
+func ProcReadForTest(host ProcFakeHost, path string) (string, Errno) {
+	node, failure := procLookup(host, path)
+	if failure != 0 {
+		return "", failure
+	}
+	if node.kind != procKindFile {
+		return "", EISDIR
+	}
+	text, failure := node.read()
+	return string(text), failure
+}
+
+// ProcReadlinkForTest is the target of a /proc link.
+func ProcReadlinkForTest(host ProcFakeHost, path string) (string, Errno) {
+	node, failure := procLookup(host, path)
+	if failure != 0 {
+		return "", failure
+	}
+	buf := make([]byte, 256)
+	count, failure := procReadlink(node, buf)
+	return string(buf[:count]), failure
+}
+
+// ProcListForTest is the entries of a /proc directory, read the way getdents64 hands them over.
+func ProcListForTest(host ProcFakeHost, path string, bufSize int) ([]string, Errno) {
+	node, failure := procLookup(host, path)
+	if failure != 0 {
+		return nil, failure
+	}
+	if node.inside != nil {
+		node = *node.inside
+	}
+	if node.kind != procKindDir {
+		return nil, ENOTDIR
+	}
+	names, failure := node.names()
+	if failure != 0 {
+		return nil, failure
+	}
+	var listed []string
+	buf := make([]byte, bufSize)
+	next := 0
+	for {
+		count, after := procDirents(buf, names, next)
+		if count == 0 {
+			if after < len(names) {
+				return listed, EINVAL
+			}
+			return listed, 0
+		}
+		next = after
+		for record := buf[:count]; len(record) > 0; {
+			length := int(record[16]) | int(record[17])<<8
+			listed = append(listed, appleString(record[procDirentHeader:length]))
+			record = record[length:]
+		}
+	}
+}
+
+// ProcModeForTest is the mode stat reports for a /proc path. follow is false for lstat.
+func ProcModeForTest(host ProcFakeHost, path string, follow bool) (uint32, Errno) {
+	node, failure := procLookup(host, path)
+	if failure != 0 {
+		return 0, failure
+	}
+	if node.kind == procKindLink && follow && node.inside == nil {
+		// The target is a real file of the host.
+		return S_IFLNK, 0
+	}
+	var stat Stat_t
+	failure = procStat(host, node, follow, &stat)
+	return uint32(stat.Mode), failure
+}
+
+// DevPtsHostPathForTest is the macOS path of a /dev/pts path, without its terminator.
+func DevPtsHostPathForTest(path string) (string, bool) {
+	host, ok := devPtsHostPath(path)
+	if !ok {
+		return "", false
+	}
+	return string(host[:len(host)-1]), true
+}
+
+// HostPathUnderForTest runs the nosplit prefix test the trap uses, on a Go string.
+func HostPathUnderForTest(path, root string) bool {
+	raw := append([]byte(path), 0)
+	return hostPathUnder(uintptr(unsafe.Pointer(&raw[0])), root)
+}
+
+var (
+	AppleProcargsForTest = appleProcargs
+	ProcPathForTest      = procPath
+)
+
+// AppleInterfaceForTest is one interface as appleInterfaces reads it.
+type AppleInterfaceForTest struct {
+	Name                                               string
+	RxBytes, RxPackets, RxErrors, RxDrops, RxMulticast uint64
+	TxBytes, TxPackets, TxErrors, Collisions           uint64
+}
+
+func AppleInterfacesForTest(table []byte) []AppleInterfaceForTest {
+	var out []AppleInterfaceForTest
+	for _, face := range appleInterfaces(table) {
+		out = append(out, AppleInterfaceForTest{
+			face.name, face.rxBytes, face.rxPackets, face.rxErrors, face.rxDrops, face.rxMulticast,
+			face.txBytes, face.txPackets, face.txErrors, face.collisions,
+		})
+	}
+	return out
+}
+
+const (
+	AppleIfMsghdr2SizeForTest = appleIfMsghdr2Size
+	AppleIfData64AtForTest    = appleIfData64At
+)
+
+// PollFdForTest is Linux's struct pollfd.
+type PollFdForTest struct {
+	Fd      int32
+	Events  int16
+	Revents int16
+}
+
+// DarwinPollForTest runs the select-backed ppoll. Linux's pselect6 reads the same sets, so it runs on a Linux host too.
+func DarwinPollForTest(fds []PollFdForTest, timeout *Timespec) (int, Errno) {
+	var first *pollFd
+	if len(fds) > 0 {
+		first = (*pollFd)(unsafe.Pointer(&fds[0]))
+	}
+	found, _, failure := darwinPoll(first, len(fds), timeout)
+	return int(found), failure
+}

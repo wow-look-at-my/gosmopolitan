@@ -326,6 +326,7 @@ func osArchInit() {
 	cosmoDarwinSysctlFn = cosmoDlsym(&dlsymNameSysctl[0])
 	cosmoDarwinKillFn = cosmoDlsym(&dlsymNameKill[0])
 	cosmoDarwinClockNsecFn = cosmoDlsym(&dlsymNameClockNsec[0])
+	cosmoProcHostInit()
 	cosmo.SetDarwinFns(&cosmo.DarwinFns{
 		Getpid:        cosmoDarwinGetpidFn,
 		Getppid:       cosmoDlsym(&dlsymNameGetppid[0]),

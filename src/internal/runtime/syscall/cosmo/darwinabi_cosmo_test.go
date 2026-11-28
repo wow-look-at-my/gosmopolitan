@@ -227,10 +227,10 @@ func TestDarwinXlatIoctl(t *testing.T) {
 		}
 	}
 
-	// The pty trio is already Apple's and comes back unchanged. Linux
-	// grants through libc and asks TIOCGPTN for a NUMBER, where Apple
-	// answers TIOCPTYGNAME with a NAME. There is no Linux request to
-	// translate from and a caller on a Darwin host passes Apple's own.
+	// The pty trio is already Apple's and comes back unchanged, for a
+	// caller that passes Apple's own. Linux's pair is not in this table:
+	// TIOCGPTN asks for a NUMBER where Apple answers TIOCPTYGNAME with a
+	// NAME, so darwinPtyIoctl serves it.
 	for _, tc := range []struct {
 		name string
 		req  uintptr
@@ -283,21 +283,73 @@ func TestSyscallTIOCRequestsAreLinuxNumbers(t *testing.T) {
 		}
 	}
 
-	// Linux numbers a pty by index and Apple by name, so the emulation has no request to send for these and refuses them.
+	// Linux numbers a pty by index and Apple by name. No single Apple request answers either of these, so the plain
+	// table must not claim them: darwinPtyIoctl serves both over Apple's trio.
 	for _, tc := range []struct {
 		name string
 		req  uintptr
 		want uintptr
 	}{
-		{"TIOCGPTN", syscall.TIOCGPTN, 0x80045430},
-		{"TIOCSPTLCK", syscall.TIOCSPTLCK, 0x40045431},
+		{"TIOCGPTN", syscall.TIOCGPTN, cosmo.LinuxTIOCGPTNForTest},
+		{"TIOCSPTLCK", syscall.TIOCSPTLCK, cosmo.LinuxTIOCSPTLCKForTest},
 	} {
 		if tc.req != tc.want {
-			t.Errorf("syscall.%s = %#x, want Linux's %#x", tc.name, tc.req, tc.want)
+			t.Errorf("syscall.%s = %#x, the emulation serves %#x", tc.name, tc.req, tc.want)
 		}
 		if got, ok := cosmo.DarwinXlatIoctl(tc.req); ok {
-			t.Errorf("%s (%#x) translated to %#x; Apple has no request for it", tc.name, tc.req, got)
+			t.Errorf("%s (%#x) translated to %#x by the plain table; no one Apple request answers it", tc.name, tc.req, got)
 		}
+	}
+}
+
+// TestDarwinPtyNumber pins both directions between Linux's pty number and
+// Apple's pty name. TIOCGPTN reads the number out of the name, and
+// /dev/pts/<number> is opened under the name again.
+func TestDarwinPtyNumber(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		number uint32
+		ok     bool
+	}{
+		{"/dev/ttys000", 0, true},
+		{"/dev/ttys003", 3, true},
+		{"/dev/ttys042", 42, true},
+		{"/dev/ttys999", 999, true},
+		{"/dev/ttys1000", 1000, true},
+		{"/dev/ttys", 0, false},
+		{"/dev/ttys00x", 0, false},
+		{"/dev/ttyp3", 0, false},
+		{"/dev/pts/3", 0, false},
+		{"", 0, false},
+		{"/dev/ttys0000000000", 0, false},
+	} {
+		var buf [cosmo.DarwinPtyNameSize]byte
+		copy(buf[:], tc.name)
+		number, ok := cosmo.DarwinPtyNumber(&buf)
+		if ok != tc.ok || number != tc.number {
+			t.Errorf("DarwinPtyNumber(%q) = %d, %v, want %d, %v", tc.name, number, ok, tc.number, tc.ok)
+		}
+		if !tc.ok {
+			continue
+		}
+		var path [32]byte
+		length := cosmo.DarwinPtyPath(path[:], tc.number)
+		if got := string(path[:length]); got != tc.name {
+			t.Errorf("DarwinPtyPath(%d) = %q, want %q", tc.number, got, tc.name)
+		}
+	}
+
+	// A name with no terminator is not a name.
+	var full [cosmo.DarwinPtyNameSize]byte
+	copy(full[:], "/dev/ttys")
+	for idx := len("/dev/ttys"); idx < len(full); idx++ {
+		full[idx] = '1'
+	}
+	if number, ok := cosmo.DarwinPtyNumber(&full); ok {
+		t.Errorf("DarwinPtyNumber of an unterminated name = %d, want it refused", number)
+	}
+	if length := cosmo.DarwinPtyPath(make([]byte, 4), 3); length != 0 {
+		t.Errorf("DarwinPtyPath into a short buffer wrote %d bytes, want 0", length)
 	}
 }
 
