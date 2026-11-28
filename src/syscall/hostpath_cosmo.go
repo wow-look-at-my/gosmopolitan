@@ -21,11 +21,12 @@ const (
 )
 
 // hostPathTrap reports whether a syscall names a path under /dev/pts or
-// /proc on a macOS host. The path is absolute, so the directory descriptor
-// cannot change which file it names.
+// /proc on a macOS host. An absolute path names one whatever the directory
+// descriptor is. A relative path names one when the descriptor is an open
+// /proc directory, which is how a reader asks about the entries it listed.
 //
 //go:nosplit
-func hostPathTrap(trap, path uintptr) bool {
+func hostPathTrap(trap, dirfd, path uintptr) bool {
 	if !cosmo.Darwin() || path == 0 {
 		return false
 	}
@@ -33,6 +34,9 @@ func hostPathTrap(trap, path uintptr) bool {
 	case SYS_OPENAT, SYS_NEWFSTATAT, SYS_READLINKAT, SYS_FACCESSAT, SYS_FCHMODAT, SYS_FCHOWNAT:
 	default:
 		return false
+	}
+	if *(*byte)(unsafe.Pointer(path)) != '/' {
+		return procDirFd(dirfd)
 	}
 	return hostPathUnder(path, procRoot) || hostPathUnder(path, devPtsRoot)
 }
@@ -74,22 +78,36 @@ func hostSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Err
 	return
 }
 
-// hostPathString copies the C string at path. It reports false for one too long to be served.
-func hostPathString(path *byte) (string, bool) {
+// hostPathString copies the C string at path and makes it absolute. A
+// relative path is below the /proc directory dirfd stands for. It reports
+// false for a path too long to be served, and for a relative path whose
+// descriptor is no such directory.
+func hostPathString(dirfd uintptr, path *byte) (string, bool) {
 	buf := make([]byte, 0, 64)
 	for idx := 0; idx < hostPathMax; idx++ {
 		char := *(*byte)(unsafe.Add(unsafe.Pointer(path), idx))
-		if char == 0 {
+		if char != 0 {
+			buf = append(buf, char)
+			continue
+		}
+		if len(buf) > 0 && buf[0] == '/' {
 			return string(buf), true
 		}
-		buf = append(buf, char)
+		state := procDirLive(int(dirfd))
+		if state == nil {
+			return "", false
+		}
+		if len(buf) == 0 {
+			return state.path, true
+		}
+		return state.path + "/" + string(buf), true
 	}
 	return "", false
 }
 
 // hostPathInto serves both syscalls that write into a caller's buffer: fstatat and readlinkat.
 func hostPathInto(trap, dirfd uintptr, path *byte, out unsafe.Pointer, a4 uintptr) (r1, r2 uintptr, err Errno, served bool) {
-	name, ok := hostPathString(path)
+	name, ok := hostPathString(dirfd, path)
 	if !ok {
 		return 0, 0, 0, false
 	}
@@ -119,7 +137,7 @@ func hostPathInto(trap, dirfd uintptr, path *byte, out unsafe.Pointer, a4 uintpt
 
 // hostPathPlain serves the syscalls whose other arguments are plain numbers: openat, faccessat, fchmodat, fchownat.
 func hostPathPlain(trap, dirfd uintptr, path *byte, a3, a4, a5 uintptr) (r1, r2 uintptr, err Errno, served bool) {
-	name, ok := hostPathString(path)
+	name, ok := hostPathString(dirfd, path)
 	if !ok {
 		return 0, 0, 0, false
 	}
@@ -136,7 +154,7 @@ func hostPathPlain(trap, dirfd uintptr, path *byte, a3, a4, a5 uintptr) (r1, r2 
 	}
 	switch trap {
 	case SYS_OPENAT:
-		fd, failure := procOpen(node, int(a3))
+		fd, failure := procOpen(node, name, int(a3))
 		if failure != 0 {
 			return ^uintptr(0), 0, failure, true
 		}
