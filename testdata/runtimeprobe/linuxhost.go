@@ -1,0 +1,340 @@
+// Copyright The Go Authors. All rights reserved. Use of this source code is
+// governed by a BSD-style license that can be found in the LICENSE file.
+
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// The checks here read the host the way a program written for Linux does: a
+// pty by its number under /dev/pts.
+
+const (
+	linuxTIOCGPTN   = 0x80045430
+	linuxTIOCSPTLCK = 0x40045431
+	linuxTIOCSWINSZ = 0x5414
+
+	linuxPollIn   = 0x1
+	linuxPollNval = 0x20
+)
+
+type linuxWinsize struct {
+	Row, Col, Xpixel, Ypixel uint16
+}
+
+type linuxPollFd struct {
+	Fd      int32
+	Events  int16
+	Revents int16
+}
+
+// openLinuxPty opens a pty the Linux way: unlock the master with
+// TIOCSPTLCK, ask TIOCGPTN for its number, and open /dev/pts/<number>.
+func openLinuxPty(s *softStep) (master, slave *os.File, ok bool) {
+	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
+	if !s.do("open /dev/ptmx", err) {
+		return nil, nil, false
+	}
+	unlock := int32(0)
+	if !s.do("TIOCSPTLCK", syscall.Ioctl(int(master.Fd()), linuxTIOCSPTLCK, uintptr(unsafe.Pointer(&unlock)))) {
+		master.Close()
+		return nil, nil, false
+	}
+	var number uint32
+	if !s.do("TIOCGPTN", syscall.Ioctl(int(master.Fd()), linuxTIOCGPTN, uintptr(unsafe.Pointer(&number)))) {
+		master.Close()
+		return nil, nil, false
+	}
+	name := "/dev/pts/" + strconv.Itoa(int(number))
+	info, err := os.Stat(name)
+	if !s.do("stat "+name, err) {
+		master.Close()
+		return nil, nil, false
+	}
+	if info.Mode()&os.ModeCharDevice == 0 {
+		s.do("stat "+name, fmt.Errorf("mode %v is not a character device", info.Mode()))
+	}
+	slave, err = os.OpenFile(name, os.O_RDWR|syscall.O_NOCTTY, 0)
+	if !s.do("open "+name, err) {
+		master.Close()
+		return nil, nil, false
+	}
+	return master, slave, true
+}
+
+// checkPtsLinux opens a pty by its Linux name and proves both ends are one
+// terminal. A size set on the master reads back on the slave, and bytes
+// written to the slave arrive at the master.
+func checkPtsLinux() {
+	s := &softStep{name: "ptslinux", soft: cosmoHostOS() == "windows"}
+	master, slave, ok := openLinuxPty(s)
+	if !ok {
+		s.finish("")
+		return
+	}
+	defer master.Close()
+	defer slave.Close()
+
+	want := linuxWinsize{Row: 17, Col: 91}
+	if s.do("TIOCSWINSZ on the master", syscall.Ioctl(int(master.Fd()), linuxTIOCSWINSZ, uintptr(unsafe.Pointer(&want)))) {
+		var got linuxWinsize
+		if s.do("TIOCGWINSZ on the slave", syscall.Ioctl(int(slave.Fd()), linuxTIOCGWINSZ, uintptr(unsafe.Pointer(&got)))) && got != want {
+			s.do("window size", fmt.Errorf("the slave reads %+v after the master set %+v", got, want))
+		}
+	}
+
+	if _, err := slave.Write([]byte("ping\n")); !s.do("write to the slave", err) {
+		s.finish("")
+		return
+	}
+	buf := make([]byte, 64)
+	count, err := syscall.Read(int(master.Fd()), buf)
+	if s.do("read from the master", err) && !bytes.Contains(buf[:max(count, 0)], []byte("ping")) {
+		s.do("pty data", fmt.Errorf("the master read %q, want the slave's ping", buf[:max(count, 0)]))
+	}
+	s.finish("a pty opened as /dev/pts/N carries a size and bytes between its ends")
+}
+
+func linuxPoll(fds []linuxPollFd, millis int) (int, error) {
+	timeout := syscall.NsecToTimespec(int64(millis) * int64(time.Millisecond))
+	found, _, errno := syscall.Syscall6(syscall.SYS_PPOLL, uintptr(unsafe.Pointer(&fds[0])), uintptr(len(fds)),
+		uintptr(unsafe.Pointer(&timeout)), 0, 0, 0)
+	if errno != 0 {
+		return 0, errno
+	}
+	return int(found), nil
+}
+
+// checkPpoll waits on a terminal and a pipe in one ppoll. This is how a
+// terminal program waits for a key and for its own wake-up. Apple's poll does
+// not watch a terminal, so this is the case the macOS emulation exists for.
+func checkPpoll() {
+	s := &softStep{name: "ppoll", soft: cosmoHostOS() == "windows"}
+	master, slave, ok := openLinuxPty(s)
+	if !ok {
+		s.finish("")
+		return
+	}
+	defer master.Close()
+	defer slave.Close()
+	reader, writer, err := os.Pipe()
+	if !s.do("pipe", err) {
+		s.finish("")
+		return
+	}
+	defer reader.Close()
+	defer writer.Close()
+
+	fds := []linuxPollFd{{Fd: int32(slave.Fd()), Events: linuxPollIn}, {Fd: int32(reader.Fd()), Events: linuxPollIn}}
+	found, err := linuxPoll(fds, 20)
+	if s.do("ppoll with nothing to read", err) && found != 0 {
+		s.do("ppoll with nothing to read", fmt.Errorf("found %d ready, events %+v", found, fds))
+	}
+
+	// A line typed at the master is input on the slave.
+	if _, err := master.Write([]byte("key\n")); s.do("write to the master", err) {
+		found, err = linuxPoll(fds, 2000)
+		if s.do("ppoll on a terminal", err) && (found != 1 || fds[0].Revents&linuxPollIn == 0 || fds[1].Revents != 0) {
+			s.do("ppoll on a terminal", fmt.Errorf("found %d ready, events %+v, want the terminal alone", found, fds))
+		}
+	}
+	if _, err := writer.Write([]byte("w")); s.do("write to the pipe", err) {
+		found, err = linuxPoll(fds, 2000)
+		if s.do("ppoll on a terminal and a pipe", err) && (found != 2 || fds[1].Revents&linuxPollIn == 0) {
+			s.do("ppoll on a terminal and a pipe", fmt.Errorf("found %d ready, events %+v, want both", found, fds))
+		}
+	}
+
+	spare, err := os.Open(os.DevNull)
+	if s.do("open the null device", err) {
+		gone := int32(spare.Fd())
+		spare.Close()
+		closed := []linuxPollFd{{Fd: gone, Events: linuxPollIn}}
+		found, err = linuxPoll(closed, 0)
+		if s.do("ppoll on a closed descriptor", err) && (found != 1 || closed[0].Revents != linuxPollNval) {
+			s.do("ppoll on a closed descriptor", fmt.Errorf("found %d, events %+v, want POLLNVAL", found, closed))
+		}
+	}
+	s.finish("ppoll waits on a terminal and a pipe together")
+}
+
+// procFields reads a /proc file and splits it into fields.
+func procFields(s *softStep, path string) []string {
+	data, err := os.ReadFile(path)
+	if !s.do("read "+path, err) {
+		return nil
+	}
+	return strings.Fields(string(data))
+}
+
+// procKeyed reads a /proc file of "Key: value" lines.
+func procKeyed(s *softStep, path string) map[string]string {
+	data, err := os.ReadFile(path)
+	if !s.do("read "+path, err) {
+		return nil
+	}
+	keyed := make(map[string]string)
+	for _, line := range strings.Split(string(data), "\n") {
+		if key, value, found := strings.Cut(line, ":"); found {
+			keyed[key] = strings.TrimSpace(value)
+		}
+	}
+	return keyed
+}
+
+// checkProcfs reads the /proc files a program written for Linux reads, and
+// holds each against a number this process knows another way.
+func checkProcfs() {
+	s := &softStep{name: "procfs", soft: cosmoHostOS() == "windows"}
+	pid := strconv.Itoa(os.Getpid())
+
+	// The process's own files.
+	if comm, err := os.ReadFile("/proc/self/comm"); s.do("read /proc/self/comm", err) {
+		if name := strings.TrimSuffix(string(comm), "\n"); name == "" || len(name) > 15 || name == string(comm) {
+			s.do("/proc/self/comm", fmt.Errorf("%q is not a name of at most fifteen bytes and a newline", comm))
+		}
+	}
+	if stat := procFields(s, "/proc/self/stat"); stat != nil {
+		// The name can hold a space, so the fields after it are counted from the end.
+		if len(stat) < 52 || stat[0] != pid || stat[len(stat)-49] != strconv.Itoa(os.Getppid()) {
+			s.do("/proc/self/stat", fmt.Errorf("pid %s and parent %d are not in %q", pid, os.Getppid(), stat))
+		}
+	}
+	if status := procKeyed(s, "/proc/self/status"); status != nil {
+		if status["Pid"] != pid || status["PPid"] != strconv.Itoa(os.Getppid()) || status["Name"] == "" {
+			s.do("/proc/self/status", fmt.Errorf("pid %s is not in %v", pid, status))
+		}
+		if rss, _ := strconv.Atoi(strings.TrimSuffix(status["VmRSS"], " kB")); rss <= 0 {
+			s.do("/proc/self/status", fmt.Errorf("VmRSS is %q, want this process's memory", status["VmRSS"]))
+		}
+	}
+	if cmdline, err := os.ReadFile("/proc/self/cmdline"); s.do("read /proc/self/cmdline", err) {
+		args := strings.Split(strings.TrimSuffix(string(cmdline), "\x00"), "\x00")
+		if len(os.Args) > 1 && !slices.Contains(args, os.Args[1]) {
+			s.do("/proc/self/cmdline", fmt.Errorf("%q does not hold the argument %q", args, os.Args[1]))
+		}
+	}
+	if wd, err := os.Getwd(); s.do("getwd", err) {
+		real, _ := filepath.EvalSymlinks(wd)
+		if cwd, err := os.Readlink("/proc/self/cwd"); s.do("readlink /proc/self/cwd", err) && cwd != real && cwd != wd {
+			s.do("/proc/self/cwd", fmt.Errorf("names %q, and the working directory is %q", cwd, real))
+		}
+	}
+	if own, err := os.Readlink("/proc/self"); s.do("readlink /proc/self", err) && own != pid {
+		s.do("/proc/self", fmt.Errorf("names %q, want %s", own, pid))
+	}
+	if info, err := os.Stat("/proc/self"); s.do("stat /proc/self", err) && !info.IsDir() {
+		s.do("/proc/self", fmt.Errorf("mode %v is not a directory", info.Mode()))
+	}
+	if _, err := os.Stat("/proc/999999999"); !os.IsNotExist(err) {
+		s.do("stat of a pid no process has", fmt.Errorf("got %v, want a missing file", err))
+	}
+	if comm, err := os.ReadFile("/proc/" + strconv.Itoa(os.Getppid()) + "/comm"); s.do("read the parent's comm", err) && len(comm) < 2 {
+		s.do("the parent's comm", fmt.Errorf("%q names nothing", comm))
+	}
+
+	// An open file is a link under fd.
+	if file, err := os.CreateTemp("", "rp-procfs"); s.do("create a file", err) {
+		real, _ := filepath.EvalSymlinks(file.Name())
+		link := "/proc/self/fd/" + strconv.Itoa(int(file.Fd()))
+		if target, err := os.Readlink(link); s.do("readlink "+link, err) && target != real && target != file.Name() {
+			s.do(link, fmt.Errorf("names %q, and the file is %q", target, real))
+		}
+		if entries, err := os.ReadDir("/proc/self/fd"); s.do("readdir /proc/self/fd", err) {
+			if !slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == strconv.Itoa(int(file.Fd())) }) {
+				s.do("/proc/self/fd", fmt.Errorf("%d entries, and the open file's descriptor is not one", len(entries)))
+			}
+		}
+		file.Close()
+		os.Remove(file.Name())
+	}
+
+	// The host's files.
+	if entries, err := os.ReadDir("/proc"); s.do("readdir /proc", err) {
+		names := make([]string, len(entries))
+		for idx, entry := range entries {
+			names[idx] = entry.Name()
+		}
+		for _, want := range []string{pid, "stat", "meminfo", "self"} {
+			if !slices.Contains(names, want) {
+				s.do("/proc", fmt.Errorf("%d entries, and %s is not one", len(names), want))
+			}
+		}
+	}
+	if stat, err := os.ReadFile("/proc/stat"); s.do("read /proc/stat", err) {
+		lines := strings.Split(string(stat), "\n")
+		total := strings.Fields(lines[0])
+		if len(total) < 8 || total[0] != "cpu" || !strings.HasPrefix(lines[0], "cpu  ") {
+			s.do("/proc/stat", fmt.Errorf("the first line is %q, want the summed cpu times", lines[0]))
+		}
+		processors, booted := 0, int64(0)
+		for _, line := range lines[1:] {
+			fields := strings.Fields(line)
+			switch {
+			case len(fields) > 4 && strings.HasPrefix(fields[0], "cpu"):
+				processors++
+			case len(fields) == 2 && fields[0] == "btime":
+				booted, _ = strconv.ParseInt(fields[1], 10, 64)
+			}
+		}
+		if processors < 1 {
+			s.do("/proc/stat", fmt.Errorf("no line for a single processor in %q", stat))
+		}
+		if now := time.Now().Unix(); booted < 1000000000 || booted > now {
+			s.do("/proc/stat", fmt.Errorf("btime is %d, want a time before now (%d)", booted, now))
+		}
+	}
+	if memory := procKeyed(s, "/proc/meminfo"); memory != nil {
+		kilobytes := func(key string) int {
+			count, _ := strconv.Atoi(strings.TrimSuffix(memory[key], " kB"))
+			return count
+		}
+		if total, available := kilobytes("MemTotal"), kilobytes("MemAvailable"); total <= 0 || available <= 0 || available > total {
+			s.do("/proc/meminfo", fmt.Errorf("MemTotal %q and MemAvailable %q", memory["MemTotal"], memory["MemAvailable"]))
+		}
+		for _, key := range []string{"SwapTotal", "SwapFree"} {
+			if _, found := memory[key]; !found {
+				s.do("/proc/meminfo", fmt.Errorf("no %s line", key))
+			}
+		}
+	}
+	if load := procFields(s, "/proc/loadavg"); load != nil {
+		if _, err := strconv.ParseFloat(load[0], 64); len(load) != 5 || err != nil {
+			s.do("/proc/loadavg", fmt.Errorf("%q is not three averages, a task count and a pid", load))
+		}
+	}
+	if uptime := procFields(s, "/proc/uptime"); uptime != nil {
+		if up, _ := strconv.ParseFloat(uptime[0], 64); len(uptime) != 2 || up <= 0 {
+			s.do("/proc/uptime", fmt.Errorf("%q is not a time since boot and an idle time", uptime))
+		}
+	}
+	if table, err := os.ReadFile("/proc/net/dev"); s.do("read /proc/net/dev", err) {
+		loopback := false
+		for _, line := range strings.Split(string(table), "\n") {
+			name, counts, found := strings.Cut(line, ":")
+			if !found {
+				continue
+			}
+			if len(strings.Fields(counts)) != 16 {
+				s.do("/proc/net/dev", fmt.Errorf("the line of %s has not sixteen counts: %q", strings.TrimSpace(name), line))
+			}
+			if name = strings.TrimSpace(name); name == "lo" || name == "lo0" {
+				loopback = true
+			}
+		}
+		if !loopback {
+			s.do("/proc/net/dev", fmt.Errorf("no loopback interface in %q", table))
+		}
+	}
+	s.finish("the /proc files a Linux program reads are served")
+}

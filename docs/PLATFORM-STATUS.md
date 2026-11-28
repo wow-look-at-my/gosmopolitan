@@ -100,6 +100,30 @@ Locking, durability and the terminal followed: flock, fdatasync, sync, getrusage
 
 Some bits collide: Linux IXON is Apple IXOFF.
 
+**A program written for Linux reads a pty, the host's numbers and a terminal's input the Linux way, and a macOS host answers.** The syscall package serves all three before the call reaches the kernel. `golang.org/x/sys/unix` calls through the same `Syscall`. It gets the same answers.
+
+A pty opens as it does on Linux. `TIOCSPTLCK` with a zero is Apple's grant and unlock. `TIOCGPTN` answers the number in Apple's name for the slave, and a path under `/dev/pts` opens that name: `/dev/pts/3` is `/dev/ttys003`. Apple's own requests still pass unchanged.
+
+`ppoll` is a `select` over the same descriptors, because Apple's `poll` does not watch a device and a terminal is one. A terminal program therefore waits for a key and for its own wake-up pipe in one call. `select` sets the limits: a descriptor of 1024 or above is refused with EINVAL, a hangup shows as input on a descriptor that asked for input. The signal mask is not applied.
+
+`/proc` is text built from libproc, sysctl and the Mach host calls, in the layout Linux writes:
+
+| path | what it carries |
+|---|---|
+| `/proc/stat` | the summed and the per-processor times, and `btime` |
+| `/proc/net/dev`, `/proc/<pid>/net/dev` | each interface's counters |
+| `/proc/sys/kernel/{hostname,osrelease,ostype}` | what `uname` reports |
+| `/proc/<pid>/{comm,cmdline,stat,status}` | the name, the arguments and the Linux `stat` and `status` text |
+| `/proc/<pid>/{cwd,exe,root}`, `/proc/self/fd/<n>` | symbolic links |
+
+`self` works wherever a pid does. A file is a snapshot taken at the open, handed over as a pipe. A reader that seeks back to sample again gets ESPIPE, not the old bytes.
+
+What macOS does not report is left out, not made up. `/proc/stat` has no `ctxt` line, and none. Each time after idle on a cpu line is zero. `/proc/loadavg` names the reader alone as running and carries zero for the last pid. In `/proc/<pid>/stat` the session, the flags and every field after `rss` are zero, and the terminal is Apple's device number. A process of another user shows its identity and its name. Its `cmdline`, `cwd` and what it uses answer EACCES, because macOS shows those to the owner and to root alone. Only this process's `fd` directory is served.
+
+A path this table does not list is ENOENT, as it is on a Linux kernel built without that file. docs/STUBS-INVENTORY.md lists the ones a program is most likely to ask for.
+
+Host facts stay visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once. A unix stream socket has 8 KiB of send buffer against about 200 on Linux. A `sendmsg` of a larger message returns a short count and the caller must send the rest.
+
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.
 
 That is the same limit cosmo libc's own NT implementations have. The runtimeprobe proccontrol check covers them, and is mandatory on every host. It round-trips a CPU mask, moves a child's priority, and holds a child stopped long enough to see its output stop.
