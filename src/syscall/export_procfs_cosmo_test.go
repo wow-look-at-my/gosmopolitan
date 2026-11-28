@@ -215,6 +215,26 @@ func HostPathUnderForTest(path, root string) bool {
 	return hostPathUnder(uintptr(unsafe.Pointer(&raw[0])), root)
 }
 
+// AppleKinfoForTest is one process as appleKinfoProc reads it.
+type AppleKinfoForTest struct {
+	Pid, Ppid, Pgid, Tpgid, Nice int
+	Name                         string
+	State                        byte
+	Uid, Euid, Suid              uint32
+	Gid, Egid, Sgid              uint32
+	Tty                          uint32
+	StartSec, StartUsec          int64
+}
+
+func AppleKinfoProcForTest(raw []byte) (AppleKinfoForTest, bool) {
+	process, ok := appleKinfoProc(raw)
+	return AppleKinfoForTest{
+		process.pid, process.ppid, process.pgid, process.tpgid, process.nice, process.name, process.state,
+		process.uid, process.euid, process.suid, process.gid, process.egid, process.sgid, process.tty,
+		process.startSec, process.startUsec,
+	}, ok
+}
+
 var (
 	AppleProcargsForTest = appleProcargs
 	ProcPathForTest      = procPath

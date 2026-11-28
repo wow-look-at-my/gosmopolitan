@@ -12,7 +12,6 @@ import _ "unsafe" // for the declarations with no body
 // Implemented in the runtime (runtime/prochost_cosmo_arm64.go), which is the only package that can reach Apple's libc.
 func cosmoProcPidinfo(pid, flavor int32, arg uint64, buf []byte) (count int, errno int32)
 func cosmoProcPidpath(pid int32, buf []byte) (count int, errno int32)
-func cosmoProcName(pid int32, buf []byte) (count int, errno int32)
 func cosmoProcListpids(pids []int32) (count int, errno int32)
 func cosmoHostCPULoad(ticks []uint32) (processors int, ok bool)
 func cosmoHostVMInfo(info []uint32) (words int, ok bool)
@@ -24,11 +23,9 @@ func cosmoSysctlByName(name []byte, out []byte) (count int, ok bool)
 // sys/proc_info.h.
 const (
 	appleProcListFds       = 1
-	appleProcBSDInfo       = 3
 	appleProcTaskInfo      = 4
 	appleProcVnodePathInfo = 9
 
-	appleProcBSDInfoSize       = 136
 	appleProcTaskInfoSize      = 96
 	appleProcVnodePathInfoSize = 2352
 	appleProcFdInfoSize        = 8
@@ -39,19 +36,14 @@ const (
 	appleProcPathMax = 4 * appleMaxPathLen
 )
 
-// The process states of XNU's sys/proc.h.
-const (
-	appleSIDL  = 1
-	appleSSTOP = 4
-	appleSZOMB = 5
-)
-
 // The sysctl names read below, from XNU's sys/sysctl.h.
 const (
 	appleCTLKern = 1
 	appleCTLVM   = 2
 	appleCTLHW   = 6
 
+	appleKernProc      = 14
+	appleKernProcPid   = 1
 	appleKernBoottime  = 21
 	appleKernProcargs2 = 49
 	appleVMLoadavg     = 2
@@ -59,9 +51,6 @@ const (
 	appleHWPagesize    = 7
 	appleHWMemsize     = 24
 )
-
-// appleNoDevice is NODEV, the terminal of a process that has none.
-const appleNoDevice = 0xffffffff
 
 // appleVMInfoWords is HOST_VM_INFO64_COUNT, the size of a vm_statistics64 in 32-bit words.
 const appleVMInfoWords = 38
@@ -130,46 +119,20 @@ func (appleProcHost) pids() ([]int, Errno) {
 	return pids, 0
 }
 
+// process reads who a process is from the kern.proc.pid sysctl, which is
+// what ps reads. It answers for a process of any user. libproc's own
+// identity call answers for the caller's processes alone.
 func (host appleProcHost) process(pid int) (procProcess, Errno) {
-	var info [appleProcBSDInfoSize]byte
-	count, errno := cosmoProcPidinfo(int32(pid), appleProcBSDInfo, 0, info[:])
-	if count != len(info) {
-		return procProcess{}, appleErrno(errno)
+	raw, ok := appleSysctl(appleCTLKern, appleKernProc, appleKernProcPid, uint32(pid))
+	if !ok {
+		// The sysctl succeeds with no bytes for a pid no process has.
+		return procProcess{}, ESRCH
 	}
-	// The layout is proc_bsdinfo. The short name is at a set value and the long one at a set value.
-	name := appleString(info[64:96])
-	if name == "" {
-		name = appleString(info[48:64])
+	process, ok := appleKinfoProc(raw)
+	if !ok || process.pid != pid {
+		return procProcess{}, ESRCH
 	}
-	process := procProcess{
-		pid:       pid,
-		name:      name,
-		state:     'S',
-		ppid:      int(appleUint32(info[:], 16)),
-		euid:      appleUint32(info[:], 20),
-		egid:      appleUint32(info[:], 24),
-		uid:       appleUint32(info[:], 28),
-		gid:       appleUint32(info[:], 32),
-		suid:      appleUint32(info[:], 36),
-		sgid:      appleUint32(info[:], 40),
-		pgid:      int(appleUint32(info[:], 100)),
-		tty:       appleUint32(info[:], 108),
-		tpgid:     int(int32(appleUint32(info[:], 112))),
-		nice:      int(int32(appleUint32(info[:], 116))),
-		startSec:  int64(appleUint64(info[:], 120)),
-		startUsec: int64(appleUint64(info[:], 128)),
-	}
-	if process.tty == appleNoDevice {
-		process.tty = 0
-	}
-	switch appleUint32(info[:], 4) {
-	case appleSIDL:
-		process.state = 'I'
-	case appleSSTOP:
-		process.state = 'T'
-	case appleSZOMB:
-		process.state = 'Z'
-	default:
+	if process.state == 'S' {
 		// XNU calls every live process runnable. The count of its threads that run says more.
 		if task, failure := host.task(pid); failure == 0 && task.running > 0 {
 			process.state = 'R'

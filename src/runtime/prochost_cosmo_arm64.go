@@ -15,7 +15,6 @@ import "unsafe"
 var cosmoProcHost struct {
 	pidinfo       uintptr
 	pidpath       uintptr
-	name          uintptr
 	listallpids   uintptr
 	hostSelf      uintptr
 	processorInfo uintptr
@@ -30,7 +29,6 @@ var cosmoProcHost struct {
 var (
 	dlsymNameProcPidinfo     = []byte("proc_pidinfo\x00")
 	dlsymNameProcPidpath     = []byte("proc_pidpath\x00")
-	dlsymNameProcName        = []byte("proc_name\x00")
 	dlsymNameProcListallpids = []byte("proc_listallpids\x00")
 	dlsymNameMachHostSelf    = []byte("mach_host_self\x00")
 	dlsymNameProcessorInfo   = []byte("host_processor_info\x00")
@@ -44,7 +42,6 @@ var (
 func cosmoProcHostInit() {
 	cosmoProcHost.pidinfo = cosmoDlsym(&dlsymNameProcPidinfo[0])
 	cosmoProcHost.pidpath = cosmoDlsym(&dlsymNameProcPidpath[0])
-	cosmoProcHost.name = cosmoDlsym(&dlsymNameProcName[0])
 	cosmoProcHost.listallpids = cosmoDlsym(&dlsymNameProcListallpids[0])
 	cosmoProcHost.hostSelf = cosmoDlsym(&dlsymNameMachHostSelf[0])
 	cosmoProcHost.processorInfo = cosmoDlsym(&dlsymNameProcessorInfo[0])
@@ -100,18 +97,6 @@ func syscall_cosmoProcPidpath(pid int32, buf []byte) (count int, errno int32) {
 	}
 	addr, size := procHostBuffer(buf)
 	result, errno := cosmoHostCall(cosmoProcHost.pidpath, uintptr(pid), uintptr(addr), size, 0, 0)
-	return int(int32(result)), errno
-}
-
-// syscall_cosmoProcName is libproc's proc_name: the name of a process.
-//
-//go:linkname syscall_cosmoProcName syscall.cosmoProcName
-func syscall_cosmoProcName(pid int32, buf []byte) (count int, errno int32) {
-	if __hostos != _HOSTXNU || cosmoProcHost.name == 0 {
-		return 0, _ENOSYS
-	}
-	addr, size := procHostBuffer(buf)
-	result, errno := cosmoHostCall(cosmoProcHost.name, uintptr(pid), uintptr(addr), size, 0, 0)
 	return int(int32(result)), errno
 }
 

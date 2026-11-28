@@ -25,6 +25,81 @@ func appleString(buf []byte) string {
 	return string(buf)
 }
 
+// The process states of XNU's sys/proc.h.
+const (
+	appleSIDL  = 1
+	appleSSTOP = 4
+	appleSZOMB = 5
+)
+
+// appleNoDevice is NODEV, the terminal of a process that has none.
+const appleNoDevice = 0xffffffff
+
+// The layout of struct kinfo_proc on a 64-bit kernel, from XNU's
+// sys/sysctl.h and sys/proc.h. An extern_proc comes first and an eproc
+// after it. Each constant is the offset of one field from the start.
+const (
+	appleKinfoProcSize = 648
+
+	appleKinfoStartSec  = 0
+	appleKinfoStartUsec = 8
+	appleKinfoStat      = 36
+	appleKinfoPid       = 40
+	appleKinfoNice      = 242
+	appleKinfoComm      = 243
+	appleKinfoCommSize  = 17
+
+	appleKinfoRuid  = 392
+	appleKinfoSvuid = 396
+	appleKinfoRgid  = 400
+	appleKinfoSvgid = 404
+	appleKinfoUid   = 420
+	appleKinfoGid   = 428
+	appleKinfoPpid  = 560
+	appleKinfoPgid  = 564
+	appleKinfoTdev  = 572
+	appleKinfoTpgid = 576
+)
+
+// appleKinfoProc reads who a process is out of the kinfo_proc the
+// kern.proc.pid sysctl answers. It reports false for a buffer too short to
+// be one.
+func appleKinfoProc(raw []byte) (procProcess, bool) {
+	if len(raw) < appleKinfoProcSize {
+		return procProcess{}, false
+	}
+	process := procProcess{
+		pid:       int(int32(appleUint32(raw, appleKinfoPid))),
+		name:      appleString(raw[appleKinfoComm : appleKinfoComm+appleKinfoCommSize]),
+		state:     'S',
+		ppid:      int(int32(appleUint32(raw, appleKinfoPpid))),
+		pgid:      int(int32(appleUint32(raw, appleKinfoPgid))),
+		uid:       appleUint32(raw, appleKinfoRuid),
+		euid:      appleUint32(raw, appleKinfoUid),
+		suid:      appleUint32(raw, appleKinfoSvuid),
+		gid:       appleUint32(raw, appleKinfoRgid),
+		egid:      appleUint32(raw, appleKinfoGid),
+		sgid:      appleUint32(raw, appleKinfoSvgid),
+		tty:       appleUint32(raw, appleKinfoTdev),
+		tpgid:     int(int32(appleUint32(raw, appleKinfoTpgid))),
+		nice:      int(int8(raw[appleKinfoNice])),
+		startSec:  int64(appleUint64(raw, appleKinfoStartSec)),
+		startUsec: int64(int32(appleUint32(raw, appleKinfoStartUsec))),
+	}
+	if process.tty == appleNoDevice {
+		process.tty = 0
+	}
+	switch raw[appleKinfoStat] {
+	case appleSIDL:
+		process.state = 'I'
+	case appleSSTOP:
+		process.state = 'T'
+	case appleSZOMB:
+		process.state = 'Z'
+	}
+	return process, true
+}
+
 // appleProcargs cuts the arguments out of what KERN_PROCARGS2 answers: a
 // count, the path of the program, padding, the arguments and then the
 // environment. The result is each argument with its zero byte, which is

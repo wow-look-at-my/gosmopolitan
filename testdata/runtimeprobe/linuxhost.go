@@ -214,6 +214,12 @@ func checkProcfs() {
 		if status["Pid"] != pid || status["PPid"] != strconv.Itoa(os.Getppid()) || status["Name"] == "" {
 			s.do("/proc/self/status", fmt.Errorf("pid %s is not in %v", pid, status))
 		}
+		if ids := strings.Fields(status["Uid"]); len(ids) != 4 || ids[0] != strconv.Itoa(os.Getuid()) || ids[1] != strconv.Itoa(os.Geteuid()) {
+			s.do("/proc/self/status", fmt.Errorf("Uid is %q, and this process runs as %d and %d", status["Uid"], os.Getuid(), os.Geteuid()))
+		}
+		if ids := strings.Fields(status["Gid"]); len(ids) != 4 || ids[0] != strconv.Itoa(os.Getgid()) {
+			s.do("/proc/self/status", fmt.Errorf("Gid is %q, and this process runs as %d", status["Gid"], os.Getgid()))
+		}
 		if rss, _ := strconv.Atoi(strings.TrimSuffix(status["VmRSS"], " kB")); rss <= 0 {
 			s.do("/proc/self/status", fmt.Errorf("VmRSS is %q, want this process's memory", status["VmRSS"]))
 		}
@@ -241,6 +247,16 @@ func checkProcfs() {
 	}
 	if comm, err := os.ReadFile("/proc/" + strconv.Itoa(os.Getppid()) + "/comm"); s.do("read the parent's comm", err) && len(comm) < 2 {
 		s.do("the parent's comm", fmt.Errorf("%q names nothing", comm))
+	}
+
+	// Pid 1 belongs to another user on most hosts. Who it is stays readable.
+	if first := procKeyed(s, "/proc/1/status"); first != nil {
+		if first["Pid"] != "1" || first["Name"] == "" || len(strings.Fields(first["Uid"])) != 4 {
+			s.do("/proc/1/status", fmt.Errorf("%v does not say who pid 1 is", first))
+		}
+	}
+	if stat := procFields(s, "/proc/1/stat"); stat != nil && (len(stat) < 52 || stat[0] != "1") {
+		s.do("/proc/1/stat", fmt.Errorf("%q is not the stat line of pid 1", stat))
 	}
 
 	// An open file is a link under fd.
