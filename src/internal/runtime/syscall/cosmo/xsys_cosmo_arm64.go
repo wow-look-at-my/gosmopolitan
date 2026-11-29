@@ -38,6 +38,22 @@ const (
 	sysSHMDT          = 197
 )
 
+// Linux arm64 numbers of the calls thread_cosmo_arm64.go serves.
+const (
+	sysSYNCRANGE    = 84
+	sysSCHEDYIELD   = 124
+	sysGETAFFINITY  = 123
+	sysTKILL        = 130
+	sysTGKILL       = 131
+	sysRTSIGPENDING = 136
+	sysGETRESUID    = 148
+	sysGETRESGID    = 150
+	sysGETRLIMIT    = 163
+	sysSETRLIMIT    = 164
+	sysPRCTL        = 167
+	sysFACCESSAT2   = 439
+)
+
 const (
 	darwinEBADF      = 9
 	darwinEOPNOTSUPP = 95
@@ -136,6 +152,30 @@ func darwinXsysCall(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uintptr,
 			return ^uintptr(0), 0, darwinEINVAL, true
 		}
 		r1, r2, errno = darwinCallInt3(darwinFns.ClockSet, a1, a2, 0)
+	case sysGETRLIMIT:
+		r1, r2, errno = darwinPrlimit(0, a1, 0, a2)
+	case sysSETRLIMIT:
+		r1, r2, errno = darwinPrlimit(0, a1, a2, 0)
+	case sysGETRESUID:
+		r1, r2, errno = darwinSavedIds(false, a1, a2, a3)
+	case sysGETRESGID:
+		r1, r2, errno = darwinSavedIds(true, a1, a2, a3)
+	case sysPRCTL:
+		r1, r2, errno = darwinPrctl(a1, a2)
+	case sysFACCESSAT2:
+		r1, r2, errno = darwinFaccessat2(a1, a2, a3, a4)
+	case sysSYNCRANGE:
+		r1, r2, errno = darwinSyncFileRange(a1, a2, a3, a4)
+	case sysTKILL:
+		r1, r2, errno = darwinThreadKill(a1, a2)
+	case sysTGKILL:
+		r1, r2, errno = darwinTgkill(a1, a2, a3)
+	case sysSCHEDYIELD:
+		r1, r2, errno = darwinCallInt3(darwinFns.Yield, 0, 0, 0)
+	case sysGETAFFINITY:
+		r1, r2, errno = darwinGetaffinity(a1, a2, a3)
+	case sysRTSIGPENDING:
+		r1, r2, errno = darwinSigpending(a1, a2)
 	default:
 		return 0, 0, 0, false
 	}

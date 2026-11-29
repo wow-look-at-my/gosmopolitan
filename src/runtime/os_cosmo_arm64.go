@@ -272,6 +272,12 @@ var (
 	dlsymNameSetdomain   = []byte("setdomainname\x00")
 	dlsymNameSettime     = []byte("settimeofday\x00")
 	dlsymNameClockSet    = []byte("clock_settime\x00")
+	dlsymNameProcInfo    = []byte("proc_pidinfo\x00")
+	dlsymNameThreadKill  = []byte("pthread_kill\x00")
+	dlsymNameSetname     = []byte("pthread_setname_np\x00")
+	dlsymNameGetname     = []byte("pthread_getname_np\x00")
+	dlsymNameYield       = []byte("sched_yield\x00")
+	dlsymNameSigpending  = []byte("sigpending\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 
@@ -465,6 +471,12 @@ func osArchInit() {
 		Setdomain:   cosmoDlsym(&dlsymNameSetdomain[0]),
 		Settime:     cosmoDlsym(&dlsymNameSettime[0]),
 		ClockSet:    cosmoDlsym(&dlsymNameClockSet[0]),
+		ProcInfo:    cosmoDlsym(&dlsymNameProcInfo[0]),
+		ThreadKill:  cosmoDlsym(&dlsymNameThreadKill[0]),
+		Setname:     cosmoDlsym(&dlsymNameSetname[0]),
+		Getname:     cosmoDlsym(&dlsymNameGetname[0]),
+		Yield:       cosmoDlsym(&dlsymNameYield[0]),
+		Sigpending:  cosmoDlsym(&dlsymNameSigpending[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 

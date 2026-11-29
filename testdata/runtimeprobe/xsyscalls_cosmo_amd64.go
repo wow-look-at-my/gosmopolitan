@@ -37,4 +37,17 @@ const (
 	xsysShmctl       = 31
 	xsysShmat        = 30
 	xsysShmdt        = 67
+
+	xsysSyncFileRange = 277
+	xsysGetaffinity   = 204
+	xsysSchedYield    = 24
+	xsysTkill         = 200
+	xsysTgkill        = 234
+	xsysSigpending    = 127
+	xsysGetresuid     = 118
+	xsysGetresgid     = 120
+	xsysGetrlimit     = 97
+	xsysSetrlimit     = 160
+	xsysPrctl         = 157
+	xsysFaccessat2    = 439
 )

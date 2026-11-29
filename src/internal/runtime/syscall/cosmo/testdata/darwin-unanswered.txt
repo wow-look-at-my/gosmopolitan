@@ -13,7 +13,6 @@ clone
 clone3
 delete_module
 execveat
-faccessat2
 fanotify_init
 fanotify_mark
 finit_module
@@ -26,9 +25,6 @@ futex_waitv
 get_mempolicy
 get_robust_list
 getcpu
-getresgid
-getresuid
-getrlimit
 init_module
 io_cancel
 io_destroy
@@ -86,7 +82,6 @@ pivot_root
 pkey_alloc
 pkey_free
 pkey_mprotect
-prctl
 process_madvise
 process_mrelease
 process_vm_readv
@@ -100,7 +95,6 @@ remap_file_pages
 request_key
 restart_syscall
 rseq
-rt_sigpending
 rt_sigqueueinfo
 rt_sigreturn
 rt_sigsuspend
@@ -108,7 +102,6 @@ rt_sigtimedwait
 rt_tgsigqueueinfo
 sched_get_priority_max
 sched_get_priority_min
-sched_getaffinity
 sched_getattr
 sched_getparam
 sched_getscheduler
@@ -117,7 +110,6 @@ sched_setaffinity
 sched_setattr
 sched_setparam
 sched_setscheduler
-sched_yield
 seccomp
 semctl
 semget
@@ -132,15 +124,12 @@ setfsuid
 setns
 setresgid
 setresuid
-setrlimit
 signalfd4
 splice
 swapoff
 swapon
-sync_file_range
 syslog
 tee
-tgkill
 timer_create
 timer_delete
 timer_getoverrun
@@ -149,7 +138,6 @@ timer_settime
 timerfd_create
 timerfd_gettime
 timerfd_settime
-tkill
 umount2
 unshare
 userfaultfd
