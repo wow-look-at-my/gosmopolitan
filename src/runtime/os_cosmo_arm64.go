@@ -252,6 +252,15 @@ var (
 	dlsymNameSysctl      = []byte("sysctl\x00")
 	dlsymNameStatfs      = []byte("statfs\x00")
 	dlsymNameSysctlName  = []byte("sysctlbyname\x00")
+	dlsymNameExitNow     = []byte("_exit\x00")
+	dlsymNameClockRes    = []byte("clock_getres\x00")
+	dlsymNameFsetxattr   = []byte("fsetxattr\x00")
+	dlsymNameFgetxattr   = []byte("fgetxattr\x00")
+	dlsymNameFlistxattr  = []byte("flistxattr\x00")
+	dlsymNameRmxattr     = []byte("removexattr\x00")
+	dlsymNameFrmxattr    = []byte("fremovexattr\x00")
+	dlsymNameGetitimer   = []byte("getitimer\x00")
+	dlsymNameTimes       = []byte("times\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 
@@ -424,6 +433,16 @@ func osArchInit() {
 		Munlock:     cosmoDlsym(&dlsymNameMunlock[0]),
 		Statfs:      cosmoDlsym(&dlsymNameStatfs[0]),
 		SysctlName:  cosmoDlsym(&dlsymNameSysctlName[0]),
+		ExitNow:     cosmoDlsym(&dlsymNameExitNow[0]),
+		ClockRes:    cosmoDlsym(&dlsymNameClockRes[0]),
+		Fsetxattr:   cosmoDlsym(&dlsymNameFsetxattr[0]),
+		Fgetxattr:   cosmoDlsym(&dlsymNameFgetxattr[0]),
+		Flistxattr:  cosmoDlsym(&dlsymNameFlistxattr[0]),
+		Rmxattr:     cosmoDlsym(&dlsymNameRmxattr[0]),
+		Frmxattr:    cosmoDlsym(&dlsymNameFrmxattr[0]),
+		Getitimer:   cosmoDlsym(&dlsymNameGetitimer[0]),
+		Setitimer:   cosmoDlsym(&dlsymNameSetitimer[0]),
+		Times:       cosmoDlsym(&dlsymNameTimes[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 

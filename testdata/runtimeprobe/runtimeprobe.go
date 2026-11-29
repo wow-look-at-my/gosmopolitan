@@ -58,6 +58,10 @@ func main() {
 		// Child mode for checkXsysRaw: ask the host through the assembly of golang.org/x/sys/unix.
 		xsysRawChild()
 		return
+	case xsysExitMarker:
+		// Child mode for checkXsysCalls: end through exit_group.
+		xsysExitChild()
+		return
 	case ttySessionMarker:
 		// Child mode for checkLinuxCalls: report the session of the terminal on standard input.
 		ttySessionChild()
@@ -147,6 +151,7 @@ func main() {
 	timed("eventfd", checkEventfd)
 	timed("rawuname", checkRawUname)
 	timed("waitid", checkWaitid)
+	timed("xsyscalls", checkXsysCalls)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)

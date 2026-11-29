@@ -159,6 +159,13 @@ SYS_SENDMSG  SYS_RECVMSG  SYS_SENDMMSG  SYS_RECVMMSG
 
 `waitid` is served over Apple's own. The options take Linux values, `WNOWAIT` among them, and the record of the child has the Linux layout with a Linux signal number in it. Package os waits this way before it reaps a child, as it does on Linux. The runtimeprobe `waitid` check holds it.
 
+These calls go to their equal in Apple's libc. `statx` and `sysinfo` are built from a stat and from the readings `/proc` is served from. The runtimeprobe `xsyscalls` check holds them. docs/STUBS-INVENTORY.md has what each leaves out, and the calls that still have no answer.
+
+```
+exit_group  clock_getres  times  getitimer  setitimer  fadvise64  preadv2  pwritev2
+fsetxattr  fgetxattr  flistxattr  removexattr  lremovexattr  fremovexattr  statx  sysinfo
+```
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.

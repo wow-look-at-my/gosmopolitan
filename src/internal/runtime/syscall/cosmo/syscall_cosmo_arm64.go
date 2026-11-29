@@ -132,6 +132,18 @@ type DarwinFns struct {
 	// SysctlName is sysctlbyname. It backs the uname of a Linux caller.
 	SysctlName uintptr
 
+	// The calls of xsys_cosmo_arm64.go. ExitNow is _exit, ClockRes is clock_getres, Rmxattr is removexattr and Frmxattr is fremovexattr.
+	ExitNow    uintptr
+	ClockRes   uintptr
+	Fsetxattr  uintptr
+	Fgetxattr  uintptr
+	Flistxattr uintptr
+	Rmxattr    uintptr
+	Frmxattr   uintptr
+	Getitimer  uintptr
+	Setitimer  uintptr
+	Times      uintptr
+
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
 	Setuid       uintptr
@@ -670,6 +682,9 @@ func syscall6SlowDarwin(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uint
 		return darwinWaitid(a1, a2, a3, a4, a5)
 	case sysKILL:
 		return darwinKill(a1, a2)
+	}
+	if r1, r2, errno, served := darwinXsysCall(num, a1, a2, a3, a4, a5, a6); served {
+		return r1, r2, errno
 	}
 	// Not emulated. Return ENOSYS so the failure is visible rather than pretending the call succeeded.
 	return ^uintptr(0), 0, darwinENOSYS

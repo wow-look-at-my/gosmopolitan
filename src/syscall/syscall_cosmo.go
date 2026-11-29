@@ -44,6 +44,10 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	if eventfdTrap(trap) {
 		return eventfdCreate(trap, a1, a2)
 	}
+	if darwinSysinfoTrap(trap) {
+		// golang.org/x/sys/unix issues sysinfo through RawSyscall.
+		return darwinSysinfoSyscall(a1)
+	}
 	var errno uintptr
 	if w := cosmo.Windows(); w != nil {
 		// NT host: route through the runtime's emulation table.
@@ -114,6 +118,9 @@ func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno) {
 	if darwinMsgTrap(trap) {
 		return darwinMsgSyscall(trap, a1, a2, a3, 0)
 	}
+	if darwinSysinfoTrap(trap) {
+		return darwinSysinfoSyscall(a1)
+	}
 	runtime_entersyscall()
 	r1, r2, err = RawSyscall6(trap, a1, a2, a3, 0, 0, 0)
 	runtime_exitsyscall()
@@ -178,6 +185,12 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 	}
 	if darwinMsgTrap(trap) {
 		return darwinMsgSyscall(trap, a1, a2, a3, a4)
+	}
+	if darwinSysinfoTrap(trap) {
+		return darwinSysinfoSyscall(a1)
+	}
+	if darwinStatxTrap(trap) {
+		return darwinStatxSyscall(a1, a2, a3, a4, a5)
 	}
 	runtime_entersyscall()
 	r1, r2, err = RawSyscall6(trap, a1, a2, a3, a4, a5, a6)
