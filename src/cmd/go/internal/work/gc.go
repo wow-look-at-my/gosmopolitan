@@ -681,6 +681,9 @@ func (gcToolchain) ld(b *Builder, root *Action, targetPath, importcfg, mainpkg s
 		compiler = envList("CC", cfg.TargetCC(cfg.Goos, cfg.Goarch))
 	}
 	ldflags = append(ldflags, "-buildmode="+ldBuildmode)
+	if cosmoNoDarwin() {
+		ldflags = append(ldflags, cosmoNoDarwinFlag)
+	}
 	if root.buildID != "" {
 		ldflags = append(ldflags, "-buildid="+root.buildID)
 	}

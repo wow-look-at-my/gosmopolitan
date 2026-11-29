@@ -1640,6 +1640,16 @@ func (l *Loader) SymUnit(i Sym) *sym.CompilationUnit {
 	return r.unit
 }
 
+// SymStd reports whether the symbol comes from an object file of the
+// standard library.
+func (l *Loader) SymStd(i Sym) bool {
+	if l.IsExternal(i) {
+		return false
+	}
+	r, _ := l.toLocal(i)
+	return r != nil && r != l.extReader && r.Std()
+}
+
 // SymPkg returns the package where the symbol came from (for
 // regular compiler-generated Go symbols), but in the case of
 // building with "-linkshared" (when a symbol is read from a
