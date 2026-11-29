@@ -129,11 +129,7 @@ func ntExceptionStackReserve() uintptr {
 	const dispatchOverhead = 2048
 
 	n, errno := ntInitializeContextSize(_NT_CONTEXT_ALL | _NT_CONTEXT_XSTATE)
-	switch {
-	case errno == _NT_ERROR_INVALID_PARAMETER && goarch.IsArm64 == 1:
-		// An older arm64 kernel does not define CONTEXT_XSTATE.
-		fallthrough
-	case errno == _NT_ERROR_NOT_SUPPORTED:
+	if errno == _NT_ERROR_NOT_SUPPORTED {
 		// No extended state.
 		n, errno = ntInitializeContextSize(_NT_CONTEXT_ALL)
 	}
