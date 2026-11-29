@@ -153,6 +153,21 @@ TEXT runtime·cosmoLibcCallVariadic1(SB),NOSPLIT,$0-40
 	MOVD	R0, ret+32(FP)
 	RET
 
+// func cosmoLibcCallVariadic3(fn, a1, a2, a3, v1 uintptr) uintptr
+// The same for a callee with three fixed arguments, such as semctl.
+TEXT runtime·cosmoLibcCallVariadic3(SB),NOSPLIT,$0-48
+	MOVD	fn+0(FP), R12
+	MOVD	a1+8(FP), R0
+	MOVD	a2+16(FP), R1
+	MOVD	a3+24(FP), R2
+	MOVD	v1+32(FP), R3
+	SUB	$16, RSP		// align stack for C ABI
+	MOVD	R3, (RSP)		// variadic arg -> STACK, per arm64-apple
+	BL	(R12)
+	ADD	$16, RSP
+	MOVD	R0, ret+40(FP)
+	RET
+
 // func cosmoLibcCall6(fn, a1, a2, a3, a4, a5, a6 uintptr) uintptr
 // Generic C-ABI call through a Syslib or dlsym-resolved function pointer
 // with up to six integer arguments. C functions taking fewer arguments

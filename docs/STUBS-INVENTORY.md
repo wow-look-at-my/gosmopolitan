@@ -29,7 +29,16 @@ These pretend to succeed while doing nothing, so a caller cannot tell the operat
 | 11 | `src/syscall/statx_cosmo.go` (macOS) | `statx` fills the fields of a stat. Its mask names no time of birth. |
 | 12 | `src/syscall/sysinfo_cosmo.go` (macOS) | `sysinfo` reports no shared memory and no buffer memory. The host counts neither. |
 | 13 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (macOS) | `clock_nanosleep` takes the realtime and the monotonic clock. Another clock is EINVAL. `syncfs` writes every file system, because Apple has no call for one. |
-| 14 | `src/syscall/filerange_cosmo.go` (macOS) | `copy_file_range` moves the bytes with reads and writes. It shares no blocks between the files. `memfd_create` stays ENOSYS: a file on disk is no file in memory. |
+| 14 | `src/syscall/filerange_cosmo.go` (macOS) | `copy_file_range` moves the bytes with reads and writes. It shares no blocks between the files. |
+| 18 | `src/syscall/memfd_cosmo.go` (macOS) | `memfd_create` makes a file with no name in the temporary directory. Its pages can go to the disk, and it takes no seal. Apple's shared memory object takes no read and no write, so it is not the file here. |
+| 19 | `src/syscall/timerfd_cosmo.go` (macOS) | A timerfd is one end of a socket pair, and a goroutine waits for its time. `TFD_TIMER_CANCEL_ON_SET` is EINVAL. A timer on the realtime clock does not follow a change of that clock. |
+| 20 | `src/internal/runtime/syscall/cosmo/emulate_cosmo_arm64.go` (scheduling on macOS) | The scheduling calls reach the calling thread only, and another id is ESRCH. `SCHED_FIFO` and `SCHED_RR` take Apple's priorities, which `sched_get_priority_min` and `sched_get_priority_max` report. |
+| 21 | `src/internal/runtime/syscall/cosmo/emulate_cosmo_arm64.go` (ids on macOS) | `setresuid` and `setresgid` set the effective id alone, or every id when the superuser asks for one value. Another request is ENOSYS. `setfsuid` and `setfsgid` return the effective id and change nothing. |
+| 22 | `src/internal/runtime/syscall/cosmo/emulate_cosmo_arm64.go` (message queues and semaphores on macOS) | `msgctl` removes a queue, and `semctl` takes every command but a stat and a set of the set. `semtimedop` with a time limit is ENOSYS. `MSG_EXCEPT` and `MSG_COPY` are EINVAL. |
+| 23 | `src/internal/runtime/syscall/cosmo/emulate_cosmo_arm64.go` (futex on macOS) | `futex` takes `FUTEX_WAIT` and `FUTEX_WAKE`. Another operation is ENOSYS. A wake answers one when any thread woke, because Apple counts none. |
+| 24 | `src/internal/runtime/syscall/cosmo/emulate_cosmo_arm64.go` (macOS) | `mlock2` locks every page now. `umount2` takes `MNT_FORCE`, and another flag is EINVAL. `getcpu` reports node zero. |
+| 25 | `src/syscall/pipecalls_cosmo.go` (macOS) | `splice` reads the bytes and writes them. Bytes it read from a pipe and could not write are lost, where Linux leaves them in the pipe. `vmsplice` is a write of the memory. `tee` stays ENOSYS: nothing reads a pipe and leaves its bytes there. |
+| 26 | `src/syscall/atcalls_cosmo.go` (macOS) | `openat2` opens a path with no rule about how it resolves. A request with such a rule is ENOSYS, which a caller with a fallback of its own looks for. `execveat` is an execve of the path its arguments name. |
 | 15 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (shared memory on macOS) | `shmctl` removes a segment. A stat or a set of one is EINVAL, because the struct differs between the systems. `settimeofday` with a time zone and no time is EINVAL. |
 | 16 | `src/internal/runtime/syscall/cosmo/thread_cosmo_arm64.go` (macOS) | `prctl` takes `PR_SET_NAME` and `PR_GET_NAME`. Every other option is EINVAL, which is what Linux answers to an option it does not know. A thread nobody named reads an empty name. `tgkill` to a thread of another process is EPERM. |
 | 17 | `src/internal/runtime/syscall/cosmo/thread_cosmo_arm64.go` (macOS) | `sync_file_range` writes the data of the whole file, and it waits. `sched_getaffinity` and `sched_setaffinity` stay ENOSYS together: a Mac binds no process to a CPU, and a mask a program can read and not set misleads it. |
@@ -42,15 +51,15 @@ docs/PLATFORM-STATUS.md has how. A number that is new in the table fails the tes
 Of that list, golang.org/x/sys/unix issues these on Linux:
 
 ```
-acct add_key adjtimex capget capset clock_adjtime delete_module
+add_key adjtimex capget capset clock_adjtime delete_module
 fanotify_init fanotify_mark finit_module fsconfig fsmount fsopen fspick
-init_module kexec_file_load keyctl memfd_create
+init_module kexec_file_load keyctl
 memfd_secret mlockall mount mount_setattr move_mount mremap munlockall
-name_to_handle_at openat2 open_by_handle_at open_tree perf_event_open
+name_to_handle_at open_by_handle_at open_tree perf_event_open
 pidfd_getfd pidfd_open pidfd_send_signal pivot_root process_vm_readv
 process_vm_writev ptrace reboot request_key sched_getaffinity sched_getattr sched_setaffinity
-sched_setattr setfsgid setfsuid setns set_mempolicy signalfd4 splice syslog tee
-timerfd_create timerfd_gettime timerfd_settime umount2 unshare vmsplice
+sched_setattr setns set_mempolicy signalfd4 syslog tee
+unshare
 ```
 
 ## 3. Unverified paths

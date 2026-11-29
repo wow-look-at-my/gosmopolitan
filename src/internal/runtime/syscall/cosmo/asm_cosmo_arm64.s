@@ -288,6 +288,10 @@ TEXT ·darwinLibcCall6(SB),NOSPLIT,$0-64
 TEXT ·darwinLibcCallVariadic1(SB),NOSPLIT,$0-40
 	JMP	runtime·cosmoLibcCallVariadic1(SB)
 
+// func darwinLibcCallVariadic3(fn, a1, a2, a3, v1 uintptr) uintptr
+TEXT ·darwinLibcCallVariadic3(SB),NOSPLIT,$0-48
+	JMP	runtime·cosmoLibcCallVariadic3(SB)
+
 // func xlatErrnoDarwin(errno uintptr) uintptr
 // FP-args wrapper around the register-based shared translation helper so
 // the Apple->Linux errno table has a single definition (in the runtime).
