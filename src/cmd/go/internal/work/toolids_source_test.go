@@ -121,6 +121,35 @@ func TestToolIDFollowsSharedSource(t *testing.T) {
 	}
 }
 
+// A vendored package is read under its vendor path when the importer carries
+// no import map for it.
+func TestToolIDReadsAVendoredImport(t *testing.T) {
+	vendored := func(body string) string {
+		root := writeSourceTree(t, map[string]string{
+			"cmd/compile/main.go": "package main\n\nimport \"golang.org/x/arch\"\n\nfunc main() { arch.Use() }\n",
+		})
+		dir := filepath.Join(root, "cmd", "vendor", "golang.org", "x", "arch")
+		if err := os.MkdirAll(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "arch.go"), []byte(body), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		graph := sourceGraph(root, "compiler1")
+		compile := graph.Deps[0].Deps[0]
+		arch := &Action{Mode: "build", Package: &load.Package{}, buildID: "action/compiler1"}
+		arch.Package.ImportPath = "cmd/vendor/golang.org/x/arch"
+		arch.Package.Goroot = true
+		arch.Package.Dir = dir
+		compile.Deps = append(compile.Deps, arch)
+		return linkedToolIDs(graph)
+	}
+	first := vendored("package arch\n\nfunc Use() {}\n")
+	if moved := vendored("package arch\n\nfunc Use() { println() }\n"); moved == first {
+		t.Errorf("a vendored package changed and the tool ID stayed %q", first)
+	}
+}
+
 // A file that stops naming a platform enters the ID, and so does the package
 // it imports.
 func TestToolIDReadsAFileOnceNoPlatformConstrainsIt(t *testing.T) {

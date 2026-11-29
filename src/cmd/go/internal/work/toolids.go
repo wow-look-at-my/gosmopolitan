@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"cmd/go/internal/cache"
 	"cmd/go/internal/fsys"
 	"cmd/go/internal/imports"
 	"cmd/go/internal/load"
@@ -89,6 +90,13 @@ func toolSourceID(tool *Action) string {
 		path := queue[0]
 		queue = queue[1:]
 		act := packages[path]
+		// A package whose import map is not filled in names a vendored import as its source spells it.
+		for _, vendor := range []string{"vendor/", "cmd/vendor/"} {
+			if act == nil && packages[vendor+path] != nil {
+				path = vendor + path
+				act = packages[path]
+			}
+		}
 		if act == nil || visited[path] {
 			continue
 		}
@@ -98,14 +106,13 @@ func toolSourceID(tool *Action) string {
 		queue = append(queue, next...)
 	}
 	sort.Strings(blocks)
-	hash := sha256.New()
+	// GODEBUG=gocachehash=1 prints each line this hash reads, as for a cache key.
+	hash := cache.NewHash("tool " + tool.Package.ImportPath)
 	fmt.Fprintf(hash, "%s\n", toolIDScheme)
 	for _, block := range blocks {
 		hash.Write([]byte(block))
 	}
-	var sum [32]byte
-	copy(sum[:], hash.Sum(nil))
-	id := buildid.HashToString(sum)
+	id := buildid.HashToString(hash.Sum())
 	toolSourceIDs.Store(tool, id)
 	return id
 }
