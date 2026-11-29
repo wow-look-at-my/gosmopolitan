@@ -76,3 +76,16 @@ func cosmoFatEnv() bool {
 	}
 	return true
 }
+
+// cosmoNoDarwinFlag is the linker flag for a build whose platforms leave macOS out.
+const cosmoNoDarwinFlag = "-cosmonodarwin"
+
+// cosmoNoDarwin reports whether this link is of the arm64 code of a cosmo
+// program whose platforms leave macOS out.
+func cosmoNoDarwin() bool {
+	if cfg.Goos != "cosmo" || cfg.Goarch != "arm64" {
+		return false
+	}
+	set, explicit := cosmoPlatformSpec()
+	return explicit && !set.Has(cosmoape.DarwinARM64)
+}

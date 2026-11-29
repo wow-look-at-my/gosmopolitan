@@ -1859,6 +1859,10 @@ func (b *Builder) printLinkerConfig(h io.Writer, p *load.Package) {
 
 	case "gc":
 		fmt.Fprintf(h, "link %s %q %s\n", b.toolID("link"), forcedLdflags, ldBuildmode)
+		if cosmoNoDarwin() {
+			// The flag changes what the link prints, and a replayed link prints what the first one did.
+			fmt.Fprintf(h, "%s\n", cosmoNoDarwinFlag)
+		}
 		if p != nil {
 			fmt.Fprintf(h, "linkflags %q\n", p.Internal.Ldflags)
 		}

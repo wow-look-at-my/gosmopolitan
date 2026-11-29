@@ -121,6 +121,9 @@ func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno) {
 	if darwinSysinfoTrap(trap) {
 		return darwinSysinfoSyscall(a1)
 	}
+	if darwinFileRangeTrap(trap) {
+		return darwinFileRangeSyscall(trap, a1, a2, a3, 0, 0, 0)
+	}
 	runtime_entersyscall()
 	r1, r2, err = RawSyscall6(trap, a1, a2, a3, 0, 0, 0)
 	runtime_exitsyscall()
@@ -191,6 +194,9 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 	}
 	if darwinStatxTrap(trap) {
 		return darwinStatxSyscall(a1, a2, a3, a4, a5)
+	}
+	if darwinFileRangeTrap(trap) {
+		return darwinFileRangeSyscall(trap, a1, a2, a3, a4, a5, a6)
 	}
 	runtime_entersyscall()
 	r1, r2, err = RawSyscall6(trap, a1, a2, a3, a4, a5, a6)

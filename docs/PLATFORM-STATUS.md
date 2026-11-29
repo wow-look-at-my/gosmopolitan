@@ -166,6 +166,35 @@ exit_group  clock_getres  times  getitimer  setitimer  fadvise64  preadv2  pwrit
 fsetxattr  fgetxattr  flistxattr  removexattr  lremovexattr  fremovexattr  statx  sysinfo
 ```
 
+A Mac has no one equal of the calls below, and each is built from what it has. `clock_nanosleep` to a point in time reads the clock and sleeps for the rest. `rt_sigprocmask` changes the mask of the calling thread, in Linux signal numbers. `copy_file_range` copies between regular files. `close_range` works on the descriptors that are open. The same check holds them.
+
+```
+clock_nanosleep  syncfs  rt_sigprocmask  copy_file_range  close_range
+```
+
+System V shared memory goes to Apple's own calls, and so do the calls that set the name and the time of the host. The same check holds them. It asks for nothing only root may do.
+
+```
+shmget  shmat  shmdt  shmctl  sethostname  setdomainname  settimeofday  clock_settime
+```
+
+The calls about a thread and its process are served too. The id of a thread is its `pthread_t`, so `tkill` and `tgkill` reach a thread of this process over `pthread_kill`. `getresuid` and `getresgid` read the saved id from `proc_pidinfo`. `prctl` names the calling thread and reads that name back. The same check holds them. A Mac binds no process to a CPU, so `sched_getaffinity` and `sched_setaffinity` both stay unanswered there.
+
+```
+getrlimit  setrlimit  getresuid  getresgid  prctl  faccessat2  sync_file_range
+tkill  tgkill  rt_sigpending  sched_yield
+```
+
+A build names the calls that stay unanswered. The link of the arm64 code prints a `portability warning` for each function outside the standard library that issues such a call. It prints one too for a function that calls a function of package syscall or of golang.org/x/sys/unix that issues one. The warning has the file and the first line of the function.
+
+```
+link/attempt.go:41: portability warning: example.com/app/link.wait calls golang.org/x/sys/unix.PidfdOpen, which issues the Linux call pidfd_open, and a macOS host does not answer that call
+```
+
+The compiler marks a call whose number is a constant, after inlining (`src/cmd/compile/internal/cosmocalls`). The linker reads the marks of the code the program reaches (`src/cmd/link/internal/ld/cosmocalls.go`). A number that is not a constant gets no mark, and neither does a call in assembly. A call through a function value or an interface is not followed. The standard library gets no warning, because it answers for the calls it issues for itself.
+
+A program that does not run on a Mac leaves `darwin/arm64` out of GOCOSMOPLATFORMS. The link then prints nothing. `dats/checks/unanswered-calls.dats` holds all of it.
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.

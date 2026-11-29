@@ -292,3 +292,22 @@ func StatxOverStatForTest(dirfd int, path *byte, flags int, mask uint32, out *St
 func HostSysinfoForTest(host procHost, out *Sysinfo_t) Errno { return hostSysinfo(host, out) }
 
 const SysStatxForTest = sysStatx
+
+// Exports for the tests of filerange_cosmo.go.
+
+func CopyFileRangeForTest(from int, fromAt *int64, to int, toAt *int64, length int, flags uintptr) (int, Errno) {
+	copied, errno := copyFileRange(from, fromAt, to, toAt, length, flags)
+	return int(copied), errno
+}
+
+func CloseRangeForTest(host procHost, first, last uint32, flags uintptr) Errno {
+	return closeRangeOf(host, first, last, flags)
+}
+
+// ProcFdsHost is ProcFakeHost with a list of descriptors of the test's own.
+type ProcFdsHost struct {
+	ProcFakeHost
+	Fds []int
+}
+
+func (host ProcFdsHost) fds() ([]int, Errno) { return host.Fds, 0 }
