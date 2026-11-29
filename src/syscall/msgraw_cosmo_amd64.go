@@ -3,6 +3,8 @@
 
 //go:build cosmo
 
+// msgraw_cosmo_amd64.go holds sysSendmmsg.
+
 package syscall
 
 // sysSendmmsg is the number of sendmmsg, which the table of this architecture does not carry.

@@ -356,9 +356,9 @@ func darwinSendmsg(s, msgp, flags uintptr) (r1, r2, errno uintptr) {
 // out. Consider the msg_name and msg_control buffers. That msg_name come back
 // with Apple-shaped BYTES, and package syscall's darwin branch rewrites the
 // sockaddr family and repacks the control records. This happens after the
-// window. MSG_CMSG_CLOEXEC is refused EINVAL here like every untranslatable
-// flag: the std path strips it. The std path emulates it above, so a raw
-// caller's request is refused visibly, never ignored.
+// window. MSG_CMSG_CLOEXEC is EINVAL here, like every flag Apple has no
+// equal of. Package syscall removes it before this call and sets the flag
+// with fcntl, for the std path and for a raw caller alike.
 //
 //go:nosplit
 func darwinRecvmsg(s, msgp, flags uintptr) (r1, r2, errno uintptr) {

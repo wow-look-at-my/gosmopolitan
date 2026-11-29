@@ -143,6 +143,7 @@ func main() {
 	timed("linuxcalls", checkLinuxCalls)
 	timed("filecalls", checkFileCalls)
 	timed("xsysraw", checkXsysRaw)
+	timed("rawmsg", checkRawMsg)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)

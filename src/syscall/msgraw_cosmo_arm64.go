@@ -3,6 +3,8 @@
 
 //go:build cosmo
 
+// msgraw_cosmo_arm64.go holds sysSendmmsg.
+
 package syscall
 
 // sysSendmmsg is the number of sendmmsg.
