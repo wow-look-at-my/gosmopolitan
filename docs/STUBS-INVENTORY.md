@@ -35,7 +35,9 @@ These pretend to succeed while doing nothing, so a caller cannot tell the operat
 | 17 | `src/internal/runtime/syscall/cosmo/thread_cosmo_arm64.go` (macOS) | `sync_file_range` writes the data of the whole file, and it waits. `sched_getaffinity` and `sched_setaffinity` stay ENOSYS together: a Mac binds no process to a CPU, and a mask a program can read and not set misleads it. |
 | 5 | `src/syscall/bigbuf_cosmo.go` (statfs on macOS-Intel) | `cosmo.Darwin()` is set only on the arm64 XNU path, so on macOS-Intel the statfs conversion never runs and the amd64 size guard answers EINVAL to every statfs and fstatfs. |
 
-`src/internal/runtime/syscall/cosmo/testdata/darwin-unanswered.txt` lists every call of the Linux arm64 table that a macOS host answers ENOSYS to. Most of them have no meaning off a Linux kernel. `TestEveryLinuxCallIsServedOrListed` holds the list equal to the code. A call that gets a case leaves the list in the same change. A number that is new in the table fails the test until it has a case or a line.
+`src/internal/runtime/syscall/cosmo/testdata/darwin-unanswered.txt` lists every call of the Linux arm64 table that a macOS host answers ENOSYS to. Most of them have no meaning off a Linux kernel. `TestEveryLinuxCallIsServedOrListed` holds the list equal to the code. A call that gets a case leaves the list in the same change. It leaves the table of `src/cmd/internal/cosmoape/calls.go` with it. The linker names the calls of that table a program reaches.
+
+docs/PLATFORM-STATUS.md has how. A number that is new in the table fails the test until it has a case or a line.
 
 Of that list, golang.org/x/sys/unix issues these on Linux:
 
