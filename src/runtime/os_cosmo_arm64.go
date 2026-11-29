@@ -300,8 +300,6 @@ var (
 	dlsymNameSemget      = []byte("semget\x00")
 	dlsymNameSemop       = []byte("semop\x00")
 	dlsymNameSemctl      = []byte("semctl\x00")
-	dlsymNameUlockWait   = []byte("__ulock_wait\x00")
-	dlsymNameUlockWake   = []byte("__ulock_wake\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 

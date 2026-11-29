@@ -435,6 +435,10 @@ func darwinSockoptXlat(level, name uintptr) (alevel, aname uintptr, ok bool) {
 			return appleSOL_SOCKET, 0x1080, true
 		case 15: // SO_REUSEPORT
 			return appleSOL_SOCKET, 0x0200, true
+		case linuxSO_RCVTIMEO:
+			return appleSOL_SOCKET, 0x1006, true
+		case linuxSO_SNDTIMEO:
+			return appleSOL_SOCKET, 0x1005, true
 		case 30: // SO_ACCEPTCONN
 			return appleSOL_SOCKET, 0x0002, true
 		}
@@ -491,6 +495,13 @@ func darwinSockoptXlat(level, name uintptr) (alevel, aname uintptr, ok bool) {
 	}
 	return 0, 0, false
 }
+
+// The time limits of a socket. Each takes a timeval, which both systems make the same size.
+const (
+	linuxSO_RCVTIMEO  = 20
+	linuxSO_SNDTIMEO  = 21
+	socketTimeoutSize = 16
+)
 
 //go:nosplit
 func darwinSetsockopt(s, level, name, val, vallen uintptr) (r1, r2, errno uintptr) {
@@ -583,6 +594,11 @@ func darwinGetsockopt(s, level, name, val, vallenp uintptr) (r1, r2, errno uintp
 		return ^uintptr(0), 0, darwinENOPROTOOPT
 	}
 	r1, r2, errno = darwinCall(darwinFns.Getsockopt, s, alevel, aname, val, vallenp, 0)
+	if errno == 0 && level == linuxSOL_SOCKET && (name == linuxSO_RCVTIMEO || name == linuxSO_SNDTIMEO) && val != 0 && vallenp != 0 &&
+		*(*uint32)(unsafe.Pointer(vallenp)) == socketTimeoutSize {
+		micros := (*int64)(unsafe.Pointer(val + 8))
+		*micros = int64(*(*int32)(unsafe.Pointer(val + 8)))
+	}
 	if errno == 0 && level == 1 && name == 4 && val != 0 && vallenp != 0 &&
 		*(*uint32)(unsafe.Pointer(vallenp)) == 4 {
 		ep := (*uint32)(unsafe.Pointer(val))

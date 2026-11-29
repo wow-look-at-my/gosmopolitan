@@ -94,6 +94,45 @@ const (
 	LinuxStNoatimeForTest = linuxST_NOATIME
 )
 
+// Export for timerfd_cosmo_test.go and memfd_cosmo_test.go: the emulations, on a host that has the calls.
+type TimerfdSpecForTest = timerfdSpec
+
+func TimerfdEmulatedForTest(clock, flags int) (int, error) {
+	fd, _, errno := timerfdCreate(uintptr(clock), uintptr(flags))
+	if errno != 0 {
+		return -1, errno
+	}
+	return int(fd), nil
+}
+
+func TimerfdSetEmulatedForTest(fd, flags int, value, old *timerfdSpec) error {
+	if errno := timerfdSet(fd, uintptr(flags), value, old); errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+func TimerfdGetEmulatedForTest(fd int, value *timerfdSpec) error {
+	if errno := timerfdGet(fd, value); errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+const MemfdCreateForTest = sysMemfdCreate
+
+func MemfdEmulatedForTest(name string, flags int) (int, error) {
+	text, err := BytePtrFromString(name)
+	if err != nil {
+		return -1, err
+	}
+	fd, errno := memfdCreate(text, uintptr(flags))
+	if errno != 0 {
+		return -1, errno
+	}
+	return int(fd), nil
+}
+
 // Export for eventfd_cosmo_test.go: the emulation, on a host that has an eventfd of its own.
 func EventfdEmulatedForTest(initial uint32, flags int) (int, error) {
 	fd, _, errno := eventfdCreate(SYS_EVENTFD2, uintptr(initial), uintptr(flags))

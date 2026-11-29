@@ -731,6 +731,9 @@ func syscall6SlowDarwin(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uint
 	if r1, r2, errno, served := darwinXsysCall(num, a1, a2, a3, a4, a5, a6); served {
 		return r1, r2, errno
 	}
+	if r1, r2, errno, served := darwinEmulatedCall(num, a1, a2, a3, a4, a5); served {
+		return r1, r2, errno
+	}
 	// Not emulated. Return ENOSYS so the failure is visible rather than pretending the call succeeded.
 	return ^uintptr(0), 0, darwinENOSYS
 }

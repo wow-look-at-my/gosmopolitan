@@ -8,10 +8,10 @@ func attach() bool {
 }
 
 //go:noinline
-func detach() bool {
-	return unix.Unmount() != 0
+func enter() bool {
+	return unix.Setns() != 0
 }
 
 func main() {
-	println(unix.Getpid(), attach(), detach())
+	println(unix.Getpid(), attach(), enter())
 }

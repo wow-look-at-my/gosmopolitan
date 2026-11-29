@@ -3,7 +3,7 @@
 
 //go:build cosmo && arm64
 
-// Scheduling, id, memory, message queue, semaphore and futex calls that darwinXsysCall serves on a macOS host.
+// Scheduling, id, memory, message queue, semaphore and futex calls that darwinEmulatedCall serves on a macOS host.
 
 package cosmo
 
@@ -168,7 +168,7 @@ func darwinSchedSet(id, linuxPolicy, param uintptr, setPolicy bool) (r1, r2, err
 	if param == 0 {
 		return ^uintptr(0), 0, darwinEINVAL
 	}
-	policy, priority, failure := darwinSchedRead(thread)
+	policy, _, failure := darwinSchedRead(thread)
 	if failure != 0 {
 		return ^uintptr(0), 0, failure
 	}

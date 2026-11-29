@@ -1,6 +1,5 @@
 # The calls of the Linux arm64 table that a macOS host answers ENOSYS to.
 # TestEveryLinuxCallIsServedOrListed holds this list equal to the code.
-acct
 add_key
 adjtimex
 arch_specific_syscall
@@ -20,11 +19,9 @@ fsconfig
 fsmount
 fsopen
 fspick
-futex
 futex_waitv
 get_mempolicy
 get_robust_list
-getcpu
 init_module
 io_cancel
 io_destroy
@@ -47,10 +44,8 @@ landlock_restrict_self
 lookup_dcookie
 mbind
 membarrier
-memfd_create
 memfd_secret
 migrate_pages
-mlock2
 mlockall
 mount
 mount_setattr
@@ -63,10 +58,6 @@ mq_timedreceive
 mq_timedsend
 mq_unlink
 mremap
-msgctl
-msgget
-msgrcv
-msgsnd
 munlockall
 name_to_handle_at
 nfsservctl
@@ -89,7 +80,6 @@ process_vm_writev
 ptrace
 quotactl
 quotactl_fd
-readahead
 reboot
 remap_file_pages
 request_key
@@ -97,34 +87,19 @@ restart_syscall
 rseq
 rt_sigqueueinfo
 rt_sigreturn
-rt_sigsuspend
 rt_sigtimedwait
 rt_tgsigqueueinfo
-sched_get_priority_max
-sched_get_priority_min
 sched_getaffinity
 sched_getattr
-sched_getparam
-sched_getscheduler
 sched_rr_get_interval
 sched_setaffinity
 sched_setattr
-sched_setparam
-sched_setscheduler
 seccomp
-semctl
-semget
-semop
-semtimedop
 set_mempolicy
 set_mempolicy_home_node
 set_robust_list
 set_tid_address
-setfsgid
-setfsuid
 setns
-setresgid
-setresuid
 signalfd4
 splice
 swapoff
@@ -136,10 +111,6 @@ timer_delete
 timer_getoverrun
 timer_gettime
 timer_settime
-timerfd_create
-timerfd_gettime
-timerfd_settime
-umount2
 unshare
 userfaultfd
 vhangup
