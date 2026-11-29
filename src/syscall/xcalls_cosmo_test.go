@@ -153,7 +153,7 @@ func copyRangeHost(from int, fromAt *int64, to int, toAt *int64, length int, fla
 	return int(copied), 0
 }
 
-// On a Linux host the kernel answers the first of the two, so the emulation
+// On a Linux host the kernel answers the first of those, so the emulation
 // and the kernel answer to one expectation.
 func TestCopyFileRange(t *testing.T) {
 	if runtime.CosmoHostOS() == "windows" {
