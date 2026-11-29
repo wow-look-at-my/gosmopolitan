@@ -93,3 +93,12 @@ const (
 	LinuxStSyncForTest    = linuxST_SYNCHRONOUS
 	LinuxStNoatimeForTest = linuxST_NOATIME
 )
+
+// Export for eventfd_cosmo_test.go: the emulation, on a host that has an eventfd of its own.
+func EventfdEmulatedForTest(initial uint32, flags int) (int, error) {
+	fd, _, errno := eventfdCreate(SYS_EVENTFD2, uintptr(initial), uintptr(flags))
+	if errno != 0 {
+		return -1, errno
+	}
+	return int(fd), nil
+}

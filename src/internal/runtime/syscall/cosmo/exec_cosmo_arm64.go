@@ -138,6 +138,34 @@ func darwinKill(pid, sig uintptr) (r1, r2, errno uintptr) {
 	return darwinCall(darwinFns.Kill, pid, asig, 0, 0, 0, 0)
 }
 
+// sysWAITID is Linux arm64's waitid.
+const sysWAITID = 95
+
+// darwinWaitid emulates waitid(2) over Apple's: the options and the record
+// of the child translate. Linux alone fills an rusage here, and with
+// WNOWAIT no other call of the host can supply one. A caller that asks for
+// it gets EINVAL and no invented numbers.
+//
+//go:nosplit
+func darwinWaitid(idtype, id, info, options, rusage uintptr) (r1, r2, errno uintptr) {
+	if darwinFns.Waitid == 0 {
+		return ^uintptr(0), 0, darwinENOSYS
+	}
+	aopt, ok := DarwinWaitidOptions(options)
+	if !ok || idtype > waitidMaxType || rusage != 0 {
+		return ^uintptr(0), 0, darwinEINVAL
+	}
+	var ainfo AppleChildInfo
+	result := int32(darwinLibcCall6(darwinFns.Waitid, idtype, id, uintptr(unsafe.Pointer(&ainfo)), aopt, 0, 0))
+	if result == -1 {
+		return ^uintptr(0), 0, darwinErrno()
+	}
+	if info != 0 {
+		DarwinChildInfoToLinux((*LinuxChildInfo)(unsafe.Pointer(info)), &ainfo)
+	}
+	return 0, 0, 0
+}
+
 // darwinWait4 emulates wait4(2): option flags translate, and the SIGNAL
 // NUMBERS in the wait status are rewritten from Apple to Linux. The status
 // ENCODING is identical on both systems, so only those fields change and
