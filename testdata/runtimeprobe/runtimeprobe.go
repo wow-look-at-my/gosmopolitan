@@ -54,6 +54,10 @@ func main() {
 		// Child mode for checkWaitSig: die by SIGUSR1.
 		raiseFatalChild()
 		return
+	case ttySessionMarker:
+		// Child mode for checkLinuxCalls: report the session of the terminal on standard input.
+		ttySessionChild()
+		return
 	case "fdpass":
 		// Child mode for checkFdpass: receive fds over SCM_RIGHTS.
 		fdpassChild()
@@ -132,6 +136,8 @@ func main() {
 	timed("procfs", checkProcfs)
 	timed("unixbuf", checkUnixBuffer)
 	timed("ttyctl", checkTtyControl)
+	timed("linuxcalls", checkLinuxCalls)
+	timed("filecalls", checkFileCalls)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)
