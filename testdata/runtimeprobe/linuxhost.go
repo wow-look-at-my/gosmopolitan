@@ -106,14 +106,22 @@ func checkPtsLinux() {
 	s.finish("a pty opened as /dev/pts/N carries a size and bytes between its ends")
 }
 
+// linuxPoll waits for millis at most. A signal ends a ppoll with EINTR on every
+// host, and no host starts the call again, so this waits for the time left.
 func linuxPoll(fds []linuxPollFd, millis int) (int, error) {
-	timeout := syscall.NsecToTimespec(int64(millis) * int64(time.Millisecond))
-	found, _, errno := syscall.Syscall6(syscall.SYS_PPOLL, uintptr(unsafe.Pointer(&fds[0])), uintptr(len(fds)),
-		uintptr(unsafe.Pointer(&timeout)), 0, 0, 0)
-	if errno != 0 {
-		return 0, errno
+	deadline := time.Now().Add(time.Duration(millis) * time.Millisecond)
+	for {
+		timeout := syscall.NsecToTimespec(int64(max(time.Until(deadline), 0)))
+		found, _, errno := syscall.Syscall6(syscall.SYS_PPOLL, uintptr(unsafe.Pointer(&fds[0])), uintptr(len(fds)),
+			uintptr(unsafe.Pointer(&timeout)), 0, 0, 0)
+		if errno == syscall.EINTR {
+			continue
+		}
+		if errno != 0 {
+			return 0, errno
+		}
+		return int(found), nil
 	}
-	return int(found), nil
 }
 
 // checkPpoll waits on a terminal and a pipe in one ppoll. This is how a
