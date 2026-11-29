@@ -251,10 +251,13 @@ const (
 
 	linuxTCIOFLUSH = 2
 
-	ptySignalRequest = 0x40045436 // TIOCSIG
-	ptyPeerRequest   = 0x5441     // TIOCGPTPEER
-	linuxTCOOFF      = 0
-	linuxTCOON       = 1
+	ttySetDiscipline  = 0x5423     // TIOCSETD
+	ttyGetDiscipline  = 0x5424     // TIOCGETD
+	ttySessionRequest = 0x5429     // TIOCGSID
+	ptySignalRequest  = 0x40045436 // TIOCSIG
+	ptyPeerRequest    = 0x5441     // TIOCGPTPEER
+	linuxTCOOFF       = 0
+	linuxTCOON        = 1
 )
 
 // fdFlags reads one set of descriptor flags with fcntl.
@@ -296,6 +299,12 @@ func checkTtyControl() {
 	if err := syscall.Ioctl(sfd, linuxTCFLSH, 3); err != syscall.EINVAL {
 		s.do("TCFLSH of no queue", fmt.Errorf("got %v, want EINVAL", err))
 	}
+
+	discipline := int32(-1)
+	if s.do("TIOCGETD", syscall.Ioctl(sfd, ttyGetDiscipline, uintptr(unsafe.Pointer(&discipline)))) && discipline != 0 {
+		s.do("TIOCGETD", fmt.Errorf("a new terminal has discipline %d, want the terminal discipline 0", discipline))
+	}
+	s.do("TIOCSETD", syscall.Ioctl(sfd, ttySetDiscipline, uintptr(unsafe.Pointer(&off))))
 
 	// No process has this pty as its terminal, so the signal reaches nobody.
 	s.do("TIOCSIG", syscall.Ioctl(mfd, ptySignalRequest, uintptr(syscall.SIGINT)))
@@ -357,6 +366,199 @@ func checkTtyControl() {
 		}
 	}
 	s.finish("a pty drains, stops, flushes and takes packet mode by its Linux requests")
+}
+
+// ttySessionMarker starts the line the ttysid child prints.
+const ttySessionMarker = "ttysid"
+
+// ttySessionChild is the RUNTIMEPROBE_CHILD=ttysid mode. Its standard input
+// is its controlling terminal. It prints the session TIOCGSID answers for
+// that terminal, and the session getsid answers for the process.
+func ttySessionChild() {
+	terminal := int32(-1)
+	if err := syscall.Ioctl(0, ttySessionRequest, uintptr(unsafe.Pointer(&terminal))); err != nil {
+		fmt.Println(ttySessionMarker, "TIOCGSID:", err)
+		return
+	}
+	process, _, errno := syscall.Syscall(syscall.SYS_GETSID, 0, 0, 0)
+	if errno != 0 {
+		fmt.Println(ttySessionMarker, "getsid:", errno)
+		return
+	}
+	fmt.Println(ttySessionMarker, terminal, int(process))
+}
+
+// checkLinuxCalls makes the calls a program written for Linux makes about
+// its session and its mapped memory: getsid, TIOCGSID, msync, mlock, munlock.
+func checkLinuxCalls() {
+	s := &softStep{name: "linuxcalls", soft: cosmoHostOS() == "windows"}
+
+	own, _, errno := syscall.Syscall(syscall.SYS_GETSID, 0, 0, 0)
+	if errno != 0 {
+		s.do("getsid", errno)
+	} else if byPid, _, errno := syscall.Syscall(syscall.SYS_GETSID, uintptr(os.Getpid()), 0, 0); errno != 0 || byPid != own {
+		s.do("getsid by pid", fmt.Errorf("got %d, %v, want %d", int(byPid), errno, int(own)))
+	}
+
+	checkTtySession(s)
+	checkMappedFile(s)
+	s.finish("getsid, TIOCGSID, msync, mlock and munlock answer as they do on Linux")
+}
+
+// checkTtySession starts a child as the leader of a new session on a pty.
+// The terminal's session and the child's session must then be one number.
+func checkTtySession(s *softStep) {
+	master, slave, ok := openLinuxPty(s)
+	if !ok {
+		return
+	}
+	defer master.Close()
+	defer slave.Close()
+	cmd, _, bad := selfCommand(s.name, ttySessionMarker)
+	if bad {
+		s.bad = true
+		return
+	}
+	var stdout strings.Builder
+	cmd.Stdin = slave
+	cmd.Stdout = &stdout
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if !s.do("start a child on the pty", cmd.Start()) {
+		return
+	}
+	failure, completed := waitBounded(s.name, cmd)
+	if !completed {
+		s.bad = true
+		return
+	}
+	if !s.do("the child on the pty", failure) {
+		return
+	}
+	fields := strings.Fields(stdout.String())
+	if len(fields) != 3 || fields[0] != ttySessionMarker || fields[1] != fields[2] || fields[1] == "0" {
+		s.do("TIOCGSID", fmt.Errorf("the child printed %q, want the marker and one session twice", stdout.String()))
+	}
+}
+
+// checkMappedFile writes through a shared mapping and reads the file back
+// after msync. It locks and unlocks the same page.
+func checkMappedFile(s *softStep) {
+	file, err := os.CreateTemp("", "rp-msync")
+	if !s.do("create a file to map", err) {
+		return
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	size := os.Getpagesize()
+	if !s.do("ftruncate", file.Truncate(int64(size))) {
+		return
+	}
+	mapped, err := syscall.Mmap(int(file.Fd()), 0, size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+	if !s.do("mmap", err) {
+		return
+	}
+	defer syscall.Munmap(mapped)
+	address, length := uintptr(unsafe.Pointer(&mapped[0])), uintptr(size)
+	copy(mapped, "synced")
+
+	for _, call := range []struct {
+		name  string
+		trap  uintptr
+		flags uintptr
+	}{
+		{"mlock", syscall.SYS_MLOCK, 0},
+		{"msync MS_SYNC", syscall.SYS_MSYNC, 0x4},
+		{"msync MS_ASYNC", syscall.SYS_MSYNC, 0x1},
+		{"munlock", syscall.SYS_MUNLOCK, 0},
+	} {
+		if _, _, errno := syscall.Syscall(call.trap, address, length, call.flags); errno != 0 {
+			s.do(call.name, errno)
+		}
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_MSYNC, address, length, 0x10); errno != syscall.EINVAL {
+		s.do("msync with a flag Linux does not define", fmt.Errorf("got %v, want EINVAL", errno))
+	}
+	content, err := os.ReadFile(file.Name())
+	if s.do("read the file back", err) && !bytes.HasPrefix(content, []byte("synced")) {
+		s.do("msync", fmt.Errorf("the file starts %q after the mapping wrote %q", content[:min(len(content), 6)], "synced"))
+	}
+}
+
+// checkFileCalls makes the file and memory calls a storage program written
+// for Linux makes: fallocate, pwritev, preadv and mincore.
+func checkFileCalls() {
+	s := &softStep{name: "filecalls", soft: cosmoHostOS() == "windows"}
+	file, err := os.CreateTemp("", "rp-filecalls")
+	if !s.do("create a file", err) {
+		s.finish("")
+		return
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	fd := uintptr(file.Fd())
+
+	const chunk = 1 << 20
+	fileSize := func(what string) int64 {
+		var stat syscall.Stat_t
+		if !s.do("fstat after "+what, syscall.Fstat(int(fd), &stat)) {
+			return -1
+		}
+		return stat.Size
+	}
+	if _, _, errno := syscall.Syscall6(syscall.SYS_FALLOCATE, fd, 0, 0, chunk, 0, 0); errno != 0 {
+		s.do("fallocate", errno)
+	} else if size := fileSize("fallocate"); size != chunk {
+		s.do("fallocate", fmt.Errorf("the file is %d bytes long, want %d", size, chunk))
+	}
+	// FALLOC_FL_KEEP_SIZE reserves the space and leaves the length.
+	if _, _, errno := syscall.Syscall6(syscall.SYS_FALLOCATE, fd, 1, 0, 2*chunk, 0, 0); errno != 0 {
+		s.do("fallocate that keeps the size", errno)
+	} else if size := fileSize("fallocate that keeps the size"); size != chunk {
+		s.do("fallocate that keeps the size", fmt.Errorf("the file is %d bytes long, want %d", size, chunk))
+	}
+	if _, _, errno := syscall.Syscall6(syscall.SYS_FALLOCATE, fd, 0, 0, 0, 0, 0); errno != syscall.EINVAL {
+		s.do("fallocate of no bytes", fmt.Errorf("got %v, want EINVAL", errno))
+	}
+
+	// Buffers go out in one pwritev at an offset and come back in one preadv.
+	const offset = 4096
+	first, second := []byte("vectored-"), []byte("write")
+	out := []syscall.Iovec{{Base: &first[0]}, {Base: &second[0]}}
+	out[0].SetLen(len(first))
+	out[1].SetLen(len(second))
+	total := len(first) + len(second)
+	wrote, _, errno := syscall.Syscall6(syscall.SYS_PWRITEV, fd, uintptr(unsafe.Pointer(&out[0])), 2, offset, 0, 0)
+	if errno != 0 {
+		s.do("pwritev", errno)
+	} else if int(wrote) != total {
+		s.do("pwritev", fmt.Errorf("wrote %d bytes, want %d", int(wrote), total))
+	}
+	head, tail := make([]byte, 4), make([]byte, total-4)
+	in := []syscall.Iovec{{Base: &head[0]}, {Base: &tail[0]}}
+	in[0].SetLen(len(head))
+	in[1].SetLen(len(tail))
+	read, _, errno := syscall.Syscall6(syscall.SYS_PREADV, fd, uintptr(unsafe.Pointer(&in[0])), 2, offset, 0, 0)
+	if errno != 0 {
+		s.do("preadv", errno)
+	} else if got := string(head) + string(tail); int(read) != total || got != "vectored-write" {
+		s.do("preadv", fmt.Errorf("read %d bytes %q, want %q", int(read), got, "vectored-write"))
+	}
+
+	// A page this process has written is in memory.
+	page := os.Getpagesize()
+	mapped, err := syscall.Mmap(-1, 0, page, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
+	if s.do("mmap", err) {
+		mapped[0] = 1
+		var resident [1]byte
+		if _, _, errno := syscall.Syscall(syscall.SYS_MINCORE, uintptr(unsafe.Pointer(&mapped[0])), uintptr(page),
+			uintptr(unsafe.Pointer(&resident[0]))); errno != 0 {
+			s.do("mincore", errno)
+		} else if resident[0]&1 == 0 {
+			s.do("mincore", fmt.Errorf("a page that was just written is reported as not in memory"))
+		}
+		syscall.Munmap(mapped)
+	}
+	s.finish("fallocate, pwritev, preadv and mincore answer as they do on Linux")
 }
 
 // procFields reads a /proc file and splits it into fields.

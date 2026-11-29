@@ -107,10 +107,21 @@ A pty opens as it does on Linux. `TIOCSPTLCK` with a zero is Apple's grant and u
 These control requests are served as well. The runtimeprobe `ttyctl` check runs the first a couple of rows on a pty and a pipe.
 
 ```
-TCFLSH TCSBRK TCXONC TIOCOUTQ TIOCEXCL TIOCNXCL TIOCPKT TIOCSIG TIOCGPTPEER
+TCFLSH TCSBRK TCXONC TIOCOUTQ TIOCEXCL TIOCNXCL TIOCPKT TIOCSIG TIOCGPTPEER TIOCGETD TIOCSETD
 FIONBIO FIOCLEX FIONCLEX
 TIOCSTI TIOCSBRK TIOCCBRK TIOCMGET TIOCMSET TIOCMBIS TIOCMBIC
 ```
+
+These calls about a session and about mapped memory are served too.
+
+```
+getsid TIOCGSID msync mlock munlock
+fallocate preadv pwritev mincore
+```
+
+`fallocate` goes through Apple's `F_PREALLOCATE` and `ftruncate`. It serves mode zero and `FALLOC_FL_KEEP_SIZE`. It refuses every other mode with `EOPNOTSUPP`, and a range inside a file that has a hole. This is because Apple has no call that fills a hole. The runtimeprobe `filecalls` check runs the last row.
+
+The runtimeprobe `linuxcalls` check runs them, with a child that leads a session on a pty.
 
 `ppoll` is a `select` over the same descriptors, because Apple's `poll` does not watch a device and a terminal is one. A terminal program therefore waits for a key and for its own wake-up pipe in one call. `select` sets the limits: a descriptor of 1024 or above is refused with EINVAL, a hangup shows as input on a descriptor that asked for input. The signal mask is not applied.
 

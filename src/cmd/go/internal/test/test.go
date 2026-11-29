@@ -2381,9 +2381,7 @@ func (c *runCache) tryCacheWithID(b *work.Builder, a *work.Action, id string) bo
 	// we want to cache, and then we store that new log and
 	// the new outputs.
 
-	h := cache.NewHash("testResult")
-	fmt.Fprintf(h, "test binary %s args %q execcmd %q", id, cacheArgs, work.ExecCmd)
-	testID := h.Sum()
+	testID := testResultID(id, cacheArgs, testHost())
 	if c.id1 == (cache.ActionID{}) {
 		c.id1 = testID
 	} else {

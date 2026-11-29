@@ -40,7 +40,7 @@ var probeOkChecks = []string{
 	"readdir", "walkdir", "removeall",
 	"seekreadat",
 	"fsmeta", "fslinks", "fsmetaunix", "xattr", "volume", "sysinfo", "flock", "inotify", "durable", "rusage", "ioctl",
-	"termios", "pty", "ptslinux", "ppoll", "procfs", "unixbuf", "ttyctl", "nanosleep", "sendfile",
+	"termios", "pty", "ptslinux", "ppoll", "procfs", "unixbuf", "ttyctl", "linuxcalls", "filecalls", "nanosleep", "sendfile",
 	"segvrecover", "sigterm", "sigusr2", "preempt", "cpuprof", "ctrlbreak", "proccontrol", "waitsig",
 	"all",
 }
