@@ -25,7 +25,6 @@ const (
 	linuxRESOLVE_NO_MAGICLINKS = 0x02
 
 	linuxAT_SYMLINK_NOFOLLOW = 0x100
-	linuxAT_EMPTY_PATH       = 0x1000
 
 	// openModeBits is every bit a mode has.
 	openModeBits = 0o7777
