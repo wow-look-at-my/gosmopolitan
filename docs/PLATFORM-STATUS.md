@@ -178,6 +178,13 @@ System V shared memory goes to Apple's own calls, and so do the calls that set t
 shmget  shmat  shmdt  shmctl  sethostname  setdomainname  settimeofday  clock_settime
 ```
 
+The calls about a thread and its process are served too. The id of a thread is its `pthread_t`, so `tkill` and `tgkill` reach a thread of this process over `pthread_kill`. `getresuid` and `getresgid` read the saved id from `proc_pidinfo`. `prctl` names the calling thread and reads that name back. `sched_getaffinity` names every CPU of the host, because a Mac binds no process to a CPU. The same check holds them.
+
+```
+getrlimit  setrlimit  getresuid  getresgid  prctl  faccessat2  sync_file_range
+tkill  tgkill  rt_sigpending  sched_yield  sched_getaffinity
+```
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.
