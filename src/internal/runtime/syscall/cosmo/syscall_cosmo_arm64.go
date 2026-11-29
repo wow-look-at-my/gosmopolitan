@@ -143,6 +143,27 @@ type DarwinFns struct {
 	Getitimer  uintptr
 	Setitimer  uintptr
 	Times      uintptr
+	Nanosleep  uintptr
+	ClockGet   uintptr
+	Sigmask    uintptr
+
+	// Shared memory, and the calls that set what names the host and its time. Setdomain is setdomainname and ClockSet is clock_settime.
+	Shmget      uintptr
+	Shmat       uintptr
+	Shmdt       uintptr
+	Shmctl      uintptr
+	Sethostname uintptr
+	Setdomain   uintptr
+	Settime     uintptr
+	ClockSet    uintptr
+
+	// The calls about a thread and its process (thread_cosmo_arm64.go).
+	ProcInfo   uintptr
+	ThreadKill uintptr
+	Setname    uintptr
+	Getname    uintptr
+	Yield      uintptr
+	Sigpending uintptr
 
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
