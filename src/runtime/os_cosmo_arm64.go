@@ -216,6 +216,7 @@ var (
 	dlsymNameSetpgid = []byte("setpgid\x00")
 	dlsymNameExecve  = []byte("execve\x00")
 	dlsymNameWait4   = []byte("wait4\x00")
+	dlsymNameWaitid  = []byte("waitid\x00")
 	dlsymNameKill    = []byte("kill\x00")
 
 	// File and metadata layer. arm64 has only the 64-bit-inode ABI.
@@ -389,6 +390,7 @@ func osArchInit() {
 		Setpgid:       cosmoDlsym(&dlsymNameSetpgid[0]),
 		Execve:        cosmoDlsym(&dlsymNameExecve[0]),
 		Wait4:         cosmoDlsym(&dlsymNameWait4[0]),
+		Waitid:        cosmoDlsym(&dlsymNameWaitid[0]),
 		Kill:          cosmoDlsym(&dlsymNameKill[0]),
 
 		Fsync:       cosmoDlsym(&dlsymNameFsync[0]),

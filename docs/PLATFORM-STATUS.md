@@ -157,6 +157,8 @@ SYS_SENDMSG  SYS_RECVMSG  SYS_SENDMMSG  SYS_RECVMMSG
 
 `uname` with a Linux `utsname` is served for a caller that issues it through `RawSyscall`, as golang.org/x/sys/unix does. Each field comes from the `sysctl` value Apple's own `uname` reads. The runtimeprobe `rawuname` check compares it with `syscall.Uname`.
 
+`waitid` is served over Apple's own. The options take Linux values, `WNOWAIT` among them, and the record of the child has the Linux layout with a Linux signal number in it. Package os waits this way before it reaps a child, as it does on Linux. The runtimeprobe `waitid` check holds it.
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.

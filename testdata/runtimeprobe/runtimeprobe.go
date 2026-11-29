@@ -146,6 +146,7 @@ func main() {
 	timed("rawmsg", checkRawMsg)
 	timed("eventfd", checkEventfd)
 	timed("rawuname", checkRawUname)
+	timed("waitid", checkWaitid)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)

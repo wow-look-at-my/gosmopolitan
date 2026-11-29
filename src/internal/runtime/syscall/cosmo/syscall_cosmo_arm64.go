@@ -86,6 +86,7 @@ type DarwinFns struct {
 	Setpgid uintptr
 	Execve  uintptr
 	Wait4   uintptr
+	Waitid  uintptr
 	Kill    uintptr
 
 	// File and metadata layer (file_cosmo_arm64.go).
@@ -665,6 +666,8 @@ func syscall6SlowDarwin(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uint
 		return darwinCall(darwinFns.Execve, a1, a2, a3, 0, 0, 0)
 	case sysWAIT4:
 		return darwinWait4(a1, a2, a3, a4)
+	case sysWAITID:
+		return darwinWaitid(a1, a2, a3, a4, a5)
 	case sysKILL:
 		return darwinKill(a1, a2)
 	}
