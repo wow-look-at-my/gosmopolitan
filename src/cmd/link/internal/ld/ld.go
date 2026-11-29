@@ -90,7 +90,8 @@ func (ctxt *Link) readImportCfg(file string) {
 			}
 			addstrdata1(ctxt, "runtime.modinfo="+s)
 		case "sourcedir":
-			if before == "" || after == "" {
+			// An empty directory names each file under the module by the path below it.
+			if before == "" {
 				log.Fatalf(`%s:%d: invalid sourcedir: syntax is "sourcedir module=directory"`, file, lineNum)
 			}
 			addSourceDir(before, after)

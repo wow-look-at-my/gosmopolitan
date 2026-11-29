@@ -1,0 +1,57 @@
+# A package of the standard library names its source as $GOROOT/src/... with
+# -trimpath and without it. Its compile is the same both ways, so the flag is
+# not in its key. A build with -trimpath and a test without it then share one
+# object for each standard package. The link takes the prefix off under
+# -trimpath, so the binary still names the file by its import path.
+
+[short] skip 'builds and runs two binaries'
+
+env GOCACHE=$WORK/gocache
+mkdir $GOCACHE
+
+go list -export -f '{{.BuildID}}' strings
+cp stdout plain.txt
+go list -trimpath -export -f '{{.BuildID}}' strings
+cp stdout trimmed.txt
+cmp plain.txt trimmed.txt
+
+# The build without the flag compiles the standard library one time.
+go build -o plain.exe .
+
+# The build with the flag compiles the main package alone.
+go build -x -trimpath -o trimmed.exe .
+! stderr '-p (runtime|strings|fmt) '
+
+# The binary without the flag names the file in the GOROOT tree.
+exec ./plain.exe
+stdout '^caller .+[/\\]src[/\\]strings[/\\]'
+! stdout '\$GOROOT'
+
+# The binary with the flag names it by import path. build_trimpath.txt holds
+# that no directory is in such a binary.
+exec ./trimmed.exe
+stdout '^caller strings/'
+! stdout '\$GOROOT'
+
+-- go.mod --
+module m
+
+go 1.20
+-- m.go --
+package main
+
+import (
+	"fmt"
+	"runtime"
+	"strings"
+)
+
+func main() {
+	// The callback runs inside the strings package, so its caller is a file of
+	// the standard library.
+	strings.IndexFunc("a", func(rune) bool {
+		_, file, _, _ := runtime.Caller(1)
+		fmt.Println("caller", file)
+		return true
+	})
+}

@@ -18,6 +18,12 @@ import (
 // CONTEXT_ARM64 | CONTEXT_CONTROL | CONTEXT_INTEGER.
 const _NT_CONTEXT_CONTROL = 0x400003
 
+// The flags that size the CONTEXT an exception pushes: every register group, and the extended state.
+const (
+	_NT_CONTEXT_ALL    = 0x40001f
+	_NT_CONTEXT_XSTATE = 0x400020
+)
+
 // ntContext is the ARM64_NT_CONTEXT layout, declared in os_cosmo_nt_ctx_arm64_layout.go.
 type ntContext = ntContextARM64
 

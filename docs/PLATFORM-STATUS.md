@@ -48,7 +48,11 @@ The probe `cmd/link` already carries for this cannot answer it. The probe links 
 
 Wine reproduces neither property. It runs a cosmo APE as an NT host. It also runs the windows-targeted os/exec test binary green, TestCommand included. What wine leaves red is its own win32 gap, in Test64BitReturnStdCall and TestEnumWindows.
 
-One fault on the NT leg has no cause yet. A `*testState` pointer read back as `0x1000000000000000` inside `testing.(*T).Parallel`. The fault address came through as `0xffffffffffffffff`. It landed right after TestStackGrowthCallback. That makes the repacked pclntab a candidate, because stack copying reads the funcdata that format moved. It appeared one time and has not repeated.
+NT dispatches an exception on the stack of the goroutine that faulted. The frame it writes there holds the extended CPU state the host enabled. Its size belongs to the host: AVX-512 adds to it, and AMX makes it larger than a minimum goroutine stack. The runtime asks `InitializeContext` for that size at startup and reserves it below every goroutine stack. `exceptionStackReserve` does this for `GOOS=windows` and `ntExceptionStackReserve` does it for a cosmo APE on an NT host. A reserve smaller than the frame lets NT write below the stack, into the heap.
+
+Upstream tracks this as golang/go issue 81238. The code here is the change proposed there. `TestExceptionStackReserve` in `runtime` checks the reserve against the host.
+
+One fault on the NT leg has no proven cause. A frame that ran below its stack is the likely one. A `*testState` pointer read back as `0x1000000000000000` inside `testing.(*T).Parallel`. The fault address came through as `0xffffffffffffffff`. It landed right after TestStackGrowthCallback. That makes the repacked pclntab a candidate, because stack copying reads the funcdata that format moved. It appeared one time and has not repeated.
 
 A stdlib test branches on `runtime.GOOS`. On cosmo that is a readonly var naming the HOST. An NT runner therefore takes the windows expectations. The package under it compiled `path_unix.go`, whose tag is `unix || (js && wasm) || wasip1`, and cosmo is a unix. The test asks a unix build for windows behavior.
 

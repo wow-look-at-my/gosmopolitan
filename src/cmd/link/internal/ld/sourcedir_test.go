@@ -31,9 +31,23 @@ func TestExpandSourceDir(t *testing.T) {
 		}
 	}
 
-	// A link with -trimpath is given no directory, and every name stays.
+	// A link with -trimpath is given no module directory, and every module name stays.
 	sourceDirs = nil
 	if got := expandSourceDir("example.com/m/m.go"); got != "example.com/m/m.go" {
 		t.Errorf("expandSourceDir with no directory = %q, want the name unchanged", got)
+	}
+
+	// The same link gives the GOROOT source root an empty directory. A GOROOT
+	// file is then named by its import path, and GOROOT is never expanded.
+	addSourceDir("$GOROOT/src", "")
+	for file, want := range map[string]string{
+		"$GOROOT/src/runtime/proc.go":        "runtime/proc.go",
+		"$GOROOT/src/cmd/compile/main.go":    "cmd/compile/main.go",
+		"$GOROOT/src/vendor/golang.org/x.go": "vendor/golang.org/x.go",
+		"example.com/m/m.go":                 "example.com/m/m.go",
+	} {
+		if got := expandFile(file); got != want {
+			t.Errorf("expandFile(%q) with GOROOT named by import path = %q, want %q", file, got, want)
+		}
 	}
 }
