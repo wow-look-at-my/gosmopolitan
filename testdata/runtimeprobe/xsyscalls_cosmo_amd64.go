@@ -23,4 +23,30 @@ const (
 	xsysPwritev2     = 328
 	xsysStatx        = 332
 	xsysSysinfo      = 99
+
+	xsysClockNanosleep = 230
+	xsysSigprocmask    = 14
+	xsysSyncfs         = 306
+	xsysCopyFileRange  = 326
+	xsysCloseRange     = 436
+
+	xsysClockSettime = 227
+	xsysSethostname  = 170
+	xsysSettimeofday = 164
+	xsysShmget       = 29
+	xsysShmctl       = 31
+	xsysShmat        = 30
+	xsysShmdt        = 67
+
+	xsysSyncFileRange = 277
+	xsysSchedYield    = 24
+	xsysTkill         = 200
+	xsysTgkill        = 234
+	xsysSigpending    = 127
+	xsysGetresuid     = 118
+	xsysGetresgid     = 120
+	xsysGetrlimit     = 97
+	xsysSetrlimit     = 160
+	xsysPrctl         = 157
+	xsysFaccessat2    = 439
 )

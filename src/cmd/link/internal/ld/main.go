@@ -74,6 +74,7 @@ var (
 
 	flagOutfile      = Flags.String("o", "", "write output to `file`")
 	flagApeFat       = Flags.String("apefat", "", "assemble GOOS=cosmo binaries (`amd64[,arm64]`) into one APE and exit")
+	flagNoDarwin     = Flags.Bool("cosmonodarwin", false, "the program does not run on a macOS host, so name no call that host leaves unanswered")
 	flagApePlatforms = Flags.String("apeplatforms", "", "restrict APE boot support to `platforms` (comma-separated os/arch; default: every platform the payloads allow)")
 	flagApeStrip     = Flags.Bool("apestrip", false, "with -apefat, embed only each input's loadable span (drop symbol table, DWARF, section headers)")
 	flagApeDbg       = Flags.Bool("apedbg", false, "with -apefat, write the amd64 input's unstripped ELF image beside the output (.dbg)")
@@ -413,6 +414,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 
 	bench.Start("deadcode")
 	deadcode(ctxt)
+	cosmoUnansweredCalls(ctxt)
 
 	bench.Start("linksetup")
 	ctxt.linksetup()

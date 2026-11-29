@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"cmd/compile/internal/base"
+	"cmd/compile/internal/cosmocalls"
 	"cmd/compile/internal/ir"
 	"cmd/compile/internal/liveness"
 	"cmd/compile/internal/objw"
@@ -118,6 +119,9 @@ func prepareFunc(fn *ir.Func) {
 	// function.
 	// Must be done after InitLSym and CalcSize.
 	ssagen.GenWasmExportWrapper(fn)
+
+	// Before walk, which takes calls apart.
+	cosmocalls.Mark(fn)
 
 	ir.CurFunc = fn
 	walk.Walk(fn)
