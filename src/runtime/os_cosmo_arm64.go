@@ -135,6 +135,11 @@ func cosmoLibcCall6(fn, a1, a2, a3, a4, a5, a6 uintptr) uintptr
 //go:noescape
 func cosmoLibcCallVariadic1(fn, a1, a2, v1 uintptr) uintptr
 
+//go:linkname cosmoLibcCallVariadic3
+//go:nosplit
+//go:noescape
+func cosmoLibcCallVariadic3(fn, a1, a2, a3, v1 uintptr) uintptr
+
 //go:linkname cosmo_xlat_errno_r0
 func cosmo_xlat_errno_r0()
 
@@ -278,6 +283,23 @@ var (
 	dlsymNameGetname     = []byte("pthread_getname_np\x00")
 	dlsymNameYield       = []byte("sched_yield\x00")
 	dlsymNameSigpending  = []byte("sigpending\x00")
+	dlsymNamePrioMax     = []byte("sched_get_priority_max\x00")
+	dlsymNamePrioMin     = []byte("sched_get_priority_min\x00")
+	dlsymNameGetsched    = []byte("pthread_getschedparam\x00")
+	dlsymNameSetsched    = []byte("pthread_setschedparam\x00")
+	dlsymNameCPUNumber   = []byte("pthread_cpu_number_np\x00")
+	dlsymNameSeteuid     = []byte("seteuid\x00")
+	dlsymNameSetegid     = []byte("setegid\x00")
+	dlsymNameAcct        = []byte("acct\x00")
+	dlsymNameUnmount     = []byte("unmount\x00")
+	dlsymNameSigsuspend  = []byte("sigsuspend\x00")
+	dlsymNameMsgget      = []byte("msgget\x00")
+	dlsymNameMsgsnd      = []byte("msgsnd\x00")
+	dlsymNameMsgrcv      = []byte("msgrcv\x00")
+	dlsymNameMsgctl      = []byte("msgctl\x00")
+	dlsymNameSemget      = []byte("semget\x00")
+	dlsymNameSemop       = []byte("semop\x00")
+	dlsymNameSemctl      = []byte("semctl\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 
@@ -477,6 +499,25 @@ func osArchInit() {
 		Getname:     cosmoDlsym(&dlsymNameGetname[0]),
 		Yield:       cosmoDlsym(&dlsymNameYield[0]),
 		Sigpending:  cosmoDlsym(&dlsymNameSigpending[0]),
+		PrioMax:     cosmoDlsym(&dlsymNamePrioMax[0]),
+		PrioMin:     cosmoDlsym(&dlsymNamePrioMin[0]),
+		Getsched:    cosmoDlsym(&dlsymNameGetsched[0]),
+		Setsched:    cosmoDlsym(&dlsymNameSetsched[0]),
+		CPUNumber:   cosmoDlsym(&dlsymNameCPUNumber[0]),
+		Seteuid:     cosmoDlsym(&dlsymNameSeteuid[0]),
+		Setegid:     cosmoDlsym(&dlsymNameSetegid[0]),
+		Acct:        cosmoDlsym(&dlsymNameAcct[0]),
+		Unmount:     cosmoDlsym(&dlsymNameUnmount[0]),
+		Sigsuspend:  cosmoDlsym(&dlsymNameSigsuspend[0]),
+		Msgget:      cosmoDlsym(&dlsymNameMsgget[0]),
+		Msgsnd:      cosmoDlsym(&dlsymNameMsgsnd[0]),
+		Msgrcv:      cosmoDlsym(&dlsymNameMsgrcv[0]),
+		Msgctl:      cosmoDlsym(&dlsymNameMsgctl[0]),
+		Semget:      cosmoDlsym(&dlsymNameSemget[0]),
+		Semop:       cosmoDlsym(&dlsymNameSemop[0]),
+		Semctl:      cosmoDlsym(&dlsymNameSemctl[0]),
+		UlockWait:   cosmoDlsym(&dlsymNameUlockWait[0]),
+		UlockWake:   cosmoDlsym(&dlsymNameUlockWake[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 

@@ -49,4 +49,31 @@ const (
 	xsysSetrlimit     = 160
 	xsysPrctl         = 157
 	xsysFaccessat2    = 439
+
+	xsysUmount2           = 166
+	xsysAcct              = 163
+	xsysFutex             = 202
+	xsysSchedSetparam     = 142
+	xsysSchedSetscheduler = 144
+	xsysSchedGetscheduler = 145
+	xsysSchedGetparam     = 143
+	xsysSchedPriorityMax  = 146
+	xsysSchedPriorityMin  = 147
+	xsysSigsuspend        = 130
+	xsysSetresuid         = 117
+	xsysSetresgid         = 119
+	xsysSetfsuid          = 122
+	xsysSetfsgid          = 123
+	xsysGetcpu            = 309
+	xsysMsgget            = 68
+	xsysMsgctl            = 71
+	xsysMsgrcv            = 70
+	xsysMsgsnd            = 69
+	xsysSemget            = 64
+	xsysSemctl            = 66
+	xsysSemtimedop        = 220
+	xsysSemop             = 65
+	xsysReadahead         = 187
+	xsysMemfdCreate       = 319
+	xsysMlock2            = 325
 )

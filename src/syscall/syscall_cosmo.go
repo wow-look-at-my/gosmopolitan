@@ -44,6 +44,13 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	if eventfdTrap(trap) {
 		return eventfdCreate(trap, a1, a2)
 	}
+	if timerfdTrap(trap) {
+		// golang.org/x/sys/unix issues the timerfd calls through RawSyscall.
+		return timerfdSyscall(trap, a1, a2, a3, a4)
+	}
+	if memfdTrap(trap) {
+		return memfdSyscall(a1, a2)
+	}
 	if darwinSysinfoTrap(trap) {
 		// golang.org/x/sys/unix issues sysinfo through RawSyscall.
 		return darwinSysinfoSyscall(a1)
@@ -86,6 +93,27 @@ func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno) {
 			return eventfdFdSyscall(trap, a1, a2, a3)
 		}
 		eventfdForget(int(a1))
+	}
+	if timerfdTrap(trap) {
+		return timerfdSyscall(trap, a1, a2, a3, 0)
+	}
+	if timerfdDupTrap(trap, a1, a2) {
+		return timerfdDup(trap, a1, a2, a3, 0, 0, 0)
+	}
+	if timerfdFdTrap(trap, a1) {
+		if trap != SYS_CLOSE {
+			return timerfdFdSyscall(trap, a1, a2, a3)
+		}
+		timerfdForget(int(a1))
+	}
+	if memfdTrap(trap) {
+		return memfdSyscall(a1, a2)
+	}
+	if pipeCallTrap(trap) {
+		return pipeCallSyscall(trap, a1, a2, a3, 0, 0, 0)
+	}
+	if atCallTrap(trap) {
+		return atCallSyscall(trap, a1, a2, a3, 0, 0)
 	}
 	if w := cosmo.Windows(); w != nil {
 		// NT host: run the emulation WITHOUT entering syscall state.
@@ -157,6 +185,27 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 			return eventfdFdSyscall(trap, a1, a2, a3)
 		}
 		eventfdForget(int(a1))
+	}
+	if timerfdTrap(trap) {
+		return timerfdSyscall(trap, a1, a2, a3, a4)
+	}
+	if timerfdDupTrap(trap, a1, a2) {
+		return timerfdDup(trap, a1, a2, a3, a4, a5, a6)
+	}
+	if timerfdFdTrap(trap, a1) {
+		if trap != SYS_CLOSE {
+			return timerfdFdSyscall(trap, a1, a2, a3)
+		}
+		timerfdForget(int(a1))
+	}
+	if memfdTrap(trap) {
+		return memfdSyscall(a1, a2)
+	}
+	if pipeCallTrap(trap) {
+		return pipeCallSyscall(trap, a1, a2, a3, a4, a5, a6)
+	}
+	if atCallTrap(trap) {
+		return atCallSyscall(trap, a1, a2, a3, a4, a5)
 	}
 	if w := cosmo.Windows(); w != nil {
 		// See Syscall for why entersyscall is skipped on NT.

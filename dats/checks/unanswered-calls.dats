@@ -29,7 +29,7 @@ tests:
 	  outputs:
 		stderr:
 			- "portability warning: main.attach calls golang.org/x/sys/unix.Mount, which issues the Linux call mount, and a macOS host does not answer that call"
-			- "portability warning: main.detach issues the Linux call umount2, and a macOS host does not answer that call"
+			- "portability warning: main.enter issues the Linux call setns, and a macOS host does not answer that call"
 		!stderr:
 			- getpid
 			- "unix.go"
