@@ -424,7 +424,15 @@ func checkNanosleep() {
 	req := syscall.NsecToTimespec(int64(request))
 	var rem syscall.Timespec
 	start := time.Now()
-	err := syscall.Nanosleep(&req, &rem)
+	var err error
+	for {
+		err = syscall.Nanosleep(&req, &rem)
+		if err != syscall.EINTR {
+			break
+		}
+		// A signal ended the sleep early, as the end of a child of an earlier check does. What is left is in rem.
+		req = rem
+	}
 	elapsed := time.Since(start)
 
 	if !s.do("Nanosleep", err) {

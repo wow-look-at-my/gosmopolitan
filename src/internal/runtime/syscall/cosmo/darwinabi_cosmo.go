@@ -33,6 +33,32 @@ type DarwinStatfs struct {
 	Reserved    [7]uint32
 }
 
+// LinuxUtsnameField is the size of each field of Linux's struct utsname.
+const LinuxUtsnameField = 65
+
+// LinuxUtsnameSize is the size of Linux's struct utsname.
+const LinuxUtsnameSize = 6 * LinuxUtsnameField
+
+// DarwinTidyVersion makes a kernel version string one line, as Apple's
+// uname does. A newline or a tab becomes a space, and one at the end goes.
+//
+//go:nosplit
+func DarwinTidyVersion(field *[LinuxUtsnameField]byte) {
+	end := 0
+	for end < len(field) && field[end] != 0 {
+		end++
+	}
+	for end > 0 && (field[end-1] == '\n' || field[end-1] == '\t') {
+		end--
+		field[end] = 0
+	}
+	for at := 0; at < end; at++ {
+		if field[at] == '\n' || field[at] == '\t' {
+			field[at] = ' '
+		}
+	}
+}
+
 // Apple has no domainname field.
 type DarwinUtsname struct {
 	Sysname  [256]byte

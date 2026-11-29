@@ -1,0 +1,26 @@
+// Copyright The Go Authors. All rights reserved. Use of this source code is
+// governed by a BSD-style license that can be found in the LICENSE file.
+
+//go:build cosmo
+
+// xsyscalls_cosmo_amd64.go holds the amd64 numbers of the calls checkXsysCalls issues.
+
+package main
+
+const (
+	xsysFsetxattr    = 190
+	xsysFgetxattr    = 193
+	xsysFlistxattr   = 196
+	xsysRemovexattr  = 197
+	xsysFremovexattr = 199
+	xsysExitGroup    = 231
+	xsysGetitimer    = 36
+	xsysSetitimer    = 38
+	xsysClockGetres  = 229
+	xsysTimes        = 100
+	xsysFadvise      = 221
+	xsysPreadv2      = 327
+	xsysPwritev2     = 328
+	xsysStatx        = 332
+	xsysSysinfo      = 99
+)

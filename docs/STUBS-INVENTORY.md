@@ -20,11 +20,31 @@ These pretend to succeed while doing nothing, so a caller cannot tell the operat
 | 1 | `src/runtime/sys_cosmo_arm64.s` (`mincore` darwin) | Answered -1 always, so the page-size probe in `sysauxv` read every size as unsupported and `physPageSize` fell back to 256K. Fixed on this branch, unconfirmed: `osArchInit` resolves Apple's mincore through dlsym. |
 | 2 | `src/internal/runtime/syscall/cosmo/asm_cosmo_amd64.s` (`*at` family) | The BSD numbers are in `syscall/zsysnum_darwin_amd64.go`, but each needs its `AT_*` flags translated - Linux `AT_SYMLINK_NOFOLLOW` is 0x100 against Apple's 0x20 - and the amd64 dispatch is assembly with no room for a table. |
 | 3 | `internal/poll/sendfile_unix.go` | Carried no cosmo build tag, so `io.Copy` from a file to a socket never reached the syscall on any cosmo host. Fixed on this branch, unconfirmed: `net` and `internal/poll` carry the tag, `ntEmuSendfile` serves NT, and the runtimeprobe `sendfile` check is now hard on Windows. |
-| 4 | `src/syscall/bigbuf_cosmo.go` (`uname` on macOS) | golang.org/x/sys/unix.Uname issues `RawSyscall(SYS_UNAME)` with a Linux `Utsname`, and the emulation answers EINVAL: it accepts only the Apple buffer `syscall.Uname` allocates. Statfs has the conversion in `Syscall`; `RawSyscall` cannot allocate, because a forked child runs it. |
+| 4 | `src/syscall/eventfd_cosmo.go` (`eventfd` off a Linux host) | A macOS host serves it over a socket pair, with the count in this process. A program this process starts gets a plain socket for an eventfd it inherits. `readv` and `writev` reach the socket and not the count. A Windows host has no eventfd. |
 | 6 | `src/syscall/procfs_cosmo.go` (`/proc` on a macOS host) | Serves the files docs/PLATFORM-STATUS.md lists and answers ENOENT for the rest. Not served. `/proc/stat` has no `ctxt` or `procs_running` line, because macOS reports neither. A Windows host serves no `/proc` path except `/proc/self/auxv`. |
 | 7 | `src/internal/runtime/syscall/cosmo/file_cosmo_arm64.go` (pty requests on macOS) | `TIOCSPTLCK` with a nonzero argument is EINVAL: Apple has no request that locks a pty again. `TIOCGPTLCK` is ENOSYS: Apple has no request that reads the lock. `TIOCSETD` takes the terminal discipline alone. A size or a termios request on a master whose slave no process has opened is ENOTTY, which is the kernel's own answer. |
-| 8 | `src/syscall/syscall_cosmo_msg.go` (a raw `sendmsg` or `recvmsg` on macOS) | `syscall.SendmsgN` and `syscall.Recvmsg` translate the address and the control records. A caller that issues `SYS_SENDMSG` or `SYS_RECVMSG` itself, as golang.org/x/sys/unix does, passes Linux bytes that reach Apple as they are. `sendmmsg` and `recvmmsg` are ENOSYS. |
+| 8 | `src/internal/runtime/syscall/cosmo/socket_msg_cosmo.go` (control records and message flags on macOS) | Only an `SCM_RIGHTS` record crosses. A send drops a record of any level but `SOL_SOCKET`, so `IP_PKTINFO` and `IP_TOS` records do not reach the host, and a receive reports none. `SCM_CREDENTIALS` is EOPNOTSUPP. A flag Apple has no equal of is EINVAL. |
+| 9 | `src/internal/runtime/syscall/cosmo/exec_cosmo_arm64.go` (`waitid` on macOS) | A caller that asks for the rusage gets EINVAL: Apple's `waitid` has none, and no other call supplies it for a child that stays a zombie. `P_PIDFD` is EINVAL. A Windows host answers ENOSYS, and package os waits with `wait4` there. |
+| 10 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (macOS) | `preadv2` and `pwritev2` with a flag are EOPNOTSUPP. `fadvise64` checks its arguments and advises nothing: Apple has no call that takes the advice. |
+| 11 | `src/syscall/statx_cosmo.go` (macOS) | `statx` fills the fields of a stat. Its mask names no time of birth. |
+| 12 | `src/syscall/sysinfo_cosmo.go` (macOS) | `sysinfo` reports no shared memory and no buffer memory. The host counts neither. |
 | 5 | `src/syscall/bigbuf_cosmo.go` (statfs on macOS-Intel) | `cosmo.Darwin()` is set only on the arm64 XNU path, so on macOS-Intel the statfs conversion never runs and the amd64 size guard answers EINVAL to every statfs and fstatfs. |
+
+A macOS host answers ENOSYS to the calls below, which golang.org/x/sys/unix issues on Linux. Most of them have no meaning off a Linux kernel. The list comes from the Linux arm64 table, less the numbers the darwin dispatch and the traps of package syscall take.
+
+```
+acct add_key adjtimex capget capset clock_adjtime clock_nanosleep clock_settime
+close_range copy_file_range delete_module faccessat2 fanotify_init fanotify_mark
+finit_module fsconfig fsmount fsopen fspick getresgid getresuid getrlimit
+init_module kexec_file_load keyctl memfd_create memfd_secret mlockall mount
+mount_setattr move_mount mremap munlockall name_to_handle_at openat2
+open_by_handle_at open_tree perf_event_open pidfd_getfd pidfd_open
+pidfd_send_signal pivot_root prctl process_vm_readv process_vm_writev ptrace
+reboot request_key rt_sigprocmask sched_getattr sched_setattr setdomainname
+setfsgid setfsuid sethostname setns settimeofday set_mempolicy shmat shmctl shmdt
+shmget signalfd4 splice syncfs sync_file_range syslog tee tgkill timerfd_create
+timerfd_gettime timerfd_settime umount2 unshare vmsplice
+```
 
 ## 3. Unverified paths
 
