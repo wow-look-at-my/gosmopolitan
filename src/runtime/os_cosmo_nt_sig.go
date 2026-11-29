@@ -131,7 +131,7 @@ func ntExceptionStackReserve() uintptr {
 	n, errno := ntInitializeContextSize(_NT_CONTEXT_ALL | _NT_CONTEXT_XSTATE)
 	switch {
 	case errno == _NT_ERROR_INVALID_PARAMETER && goarch.IsArm64 == 1:
-		// An arm64 kernel before a later windows 24H2 does not define CONTEXT_XSTATE.
+		// An older arm64 kernel does not define CONTEXT_XSTATE.
 		fallthrough
 	case errno == _NT_ERROR_NOT_SUPPORTED:
 		// No extended state.
