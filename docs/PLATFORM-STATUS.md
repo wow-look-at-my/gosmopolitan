@@ -119,6 +119,8 @@ getsid TIOCGSID msync mlock munlock
 fallocate preadv pwritev mincore
 ```
 
+`golang.org/x/sys/unix` asks its process, its user and its thread with assembly that issues a system call instruction itself. Only a Linux host runs that instruction. `cmd/asm` rewrites those functions for this target, and they ask the host as package syscall does. The runtimeprobe `xsysraw` check runs that assembly in a child on every host.
+
 `fallocate` goes through Apple's `F_PREALLOCATE` and `ftruncate`. It serves mode zero and `FALLOC_FL_KEEP_SIZE`. It refuses every other mode with `EOPNOTSUPP`, and a range inside a file that has a hole. This is because Apple has no call that fills a hole. The runtimeprobe `filecalls` check runs the last row.
 
 The runtimeprobe `linuxcalls` check runs them, with a child that leads a session on a pty.
