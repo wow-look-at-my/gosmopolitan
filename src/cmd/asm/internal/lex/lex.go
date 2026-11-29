@@ -6,12 +6,16 @@
 package lex
 
 import (
+	"bytes"
 	"fmt"
+	"internal/buildcfg"
+	"io"
 	"log"
 	"os"
 	"strings"
 	"text/scanner"
 
+	"cmd/asm/internal/flags"
 	"cmd/internal/src"
 )
 
@@ -66,7 +70,15 @@ func NewLexer(name string) TokenReader {
 	if err != nil {
 		log.Fatalf("%s\n", err)
 	}
-	input.Push(NewTokenizer(name, fd, fd))
+	var source io.Reader = fd
+	if isXsysLinuxAsm(*flags.Importpath, name, buildcfg.GOOS, buildcfg.GOARCH) {
+		text, err := io.ReadAll(fd)
+		if err != nil {
+			log.Fatalf("%s\n", err)
+		}
+		source = bytes.NewReader(xsysHostAware(text))
+	}
+	input.Push(NewTokenizer(name, source, fd))
 	return input
 }
 
