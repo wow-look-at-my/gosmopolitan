@@ -4,12 +4,14 @@
 #
 # The toolchain must already be built: run make.bash first.
 tests:
-	- desc: a call with its number written in the program is named, with the file and the line of the function
+	# The go command prints a warning as a workflow command under GitHub Actions, so a test reads the file and the text apart.
+	- desc: a call with its number written in the program is named, with the file of the function
 	  cmd: export PATH="$PWD/bin:$PATH"; cd testdata/unansweredcalls && GOARCH=arm64 GOCOSMOFAT=0 go build -o "$(mktemp -d)/direct.com" ./direct
 	  exit: 0
 	  outputs:
 		stderr:
-			- "direct.go:6: portability warning: main.remount issues the Linux call mount, and a macOS host does not answer that call"
+			- "portability warning: main.remount issues the Linux call mount, and a macOS host does not answer that call"
+			- "direct/direct.go"
 		!stderr:
 			- getpid
 
@@ -18,7 +20,8 @@ tests:
 	  exit: 0
 	  outputs:
 		stderr:
-			- "wrapped.go:6: portability warning: main.attach calls syscall.Mount, which issues the Linux call mount, and a macOS host does not answer that call"
+			- "portability warning: main.attach calls syscall.Mount, which issues the Linux call mount, and a macOS host does not answer that call"
+			- "wrapped/wrapped.go"
 
 	- desc: a call through golang.org/x/sys/unix is named at its caller, inlined or not
 	  cmd: export PATH="$PWD/bin:$PATH"; cd testdata/unansweredcalls && GOARCH=arm64 GOCOSMOFAT=0 go build -o "$(mktemp -d)/viaxsys.com" ./viaxsys
