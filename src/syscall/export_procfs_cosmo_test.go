@@ -90,7 +90,8 @@ func (ProcFakeHost) interfaces() ([]procInterface, Errno) {
 }
 
 func (ProcFakeHost) kernel() (sysname, release, hostname string) {
-	return "Darwin", "25.0.0", "host.local" }
+	return "Darwin", "25.0.0", "host.local"
+}
 
 // ProcReadForTest is the text of a /proc file as host serves it.
 func ProcReadForTest(host ProcFakeHost, path string) (string, Errno) {
@@ -279,3 +280,15 @@ func DarwinPollForTest(fds []PollFdForTest, timeout *Timespec) (int, Errno) {
 	found, _, failure := darwinPoll(first, len(fds), timeout)
 	return int(found), failure
 }
+
+// Exports for xcalls_cosmo_test.go: the emulation of statx and sysinfo, on a host that has both.
+
+type StatxForTest = linuxStatx
+
+func StatxOverStatForTest(dirfd int, path *byte, flags int, mask uint32, out *StatxForTest) Errno {
+	return statxOverStat(dirfd, path, flags, mask, out)
+}
+
+func HostSysinfoForTest(host procHost, out *Sysinfo_t) Errno { return hostSysinfo(host, out) }
+
+const SysStatxForTest = sysStatx

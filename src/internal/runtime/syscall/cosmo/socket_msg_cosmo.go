@@ -28,9 +28,8 @@ const (
 	linuxSCM_CREDENTIALS = 2
 )
 
-// msg_flags bits. OOB/PEEK/DONTROUTE coincide (0x1/0x2/0x4, admitted by
-// darwinCheckMsgFlags); the result flags below differ and are
-// translated by XlatMsgFlags.
+// msg_flags bits. DarwinMsgFlags translates the flags a caller passes, and
+// XlatMsgFlags the flags a receive reports.
 const (
 	linuxMSG_OOB    = 0x1
 	linuxMSG_CTRUNC = 0x8
@@ -42,6 +41,47 @@ const (
 	appleMSG_TRUNC  = 0x10
 	appleMSG_CTRUNC = 0x20
 )
+
+// The flags a caller passes to a send or a receive. PEEK and DONTROUTE
+// have one value on both systems, as OOB does.
+const (
+	linuxMSG_PEEK      = 0x2
+	linuxMSG_DONTROUTE = 0x4
+	linuxMSG_DONTWAIT  = 0x40
+	linuxMSG_WAITALL   = 0x100
+	linuxMSG_NOSIGNAL  = 0x4000
+
+	appleMSG_DONTWAIT = 0x80
+	appleMSG_WAITALL  = 0x40
+)
+
+// DarwinMsgFlags maps the flags of a Linux send or receive to Apple's. The
+// second result is false for a flag Apple has no equal of, which the caller
+// refuses with EINVAL.
+//
+// MSG_NOSIGNAL is dropped. Every socket of this emulation carries
+// SO_NOSIGPIPE, so a send on a broken pipe already fails with EPIPE and
+// raises no signal.
+//
+//go:nosplit
+func DarwinMsgFlags(linux uintptr) (apple uintptr, ok bool) {
+	const same = linuxMSG_OOB | linuxMSG_PEEK | linuxMSG_DONTROUTE
+	const known = same | linuxMSG_DONTWAIT | linuxMSG_WAITALL | linuxMSG_EOR | linuxMSG_NOSIGNAL
+	if linux&^uintptr(known) != 0 {
+		return 0, false
+	}
+	apple = linux & same
+	if linux&linuxMSG_DONTWAIT != 0 {
+		apple |= appleMSG_DONTWAIT
+	}
+	if linux&linuxMSG_WAITALL != 0 {
+		apple |= appleMSG_WAITALL
+	}
+	if linux&linuxMSG_EOR != 0 {
+		apple |= appleMSG_EOR
+	}
+	return apple, true
+}
 
 // Errno values (Linux numbering) this emulation produces itself.
 const (

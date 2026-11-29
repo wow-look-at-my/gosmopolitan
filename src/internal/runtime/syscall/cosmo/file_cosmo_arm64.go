@@ -438,8 +438,65 @@ func darwinTermiosIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 //
 //go:nosplit
 func darwinUname(buf, size uintptr) (r1, r2, errno uintptr) {
-	if buf == 0 || size < darwinUtsnameSize {
+	if buf == 0 {
+		return ^uintptr(0), 0, darwinEINVAL
+	}
+	if size == 0 {
+		return darwinUnameLinux(buf)
+	}
+	if size < darwinUtsnameSize {
 		return ^uintptr(0), 0, darwinEINVAL
 	}
 	return darwinCall(darwinFns.Uname, buf, 0, 0, 0, 0, 0)
+}
+
+// darwinUnameSysctls names the value of each field of a utsname, in the
+// order of the fields. Apple's uname reads the same values.
+var darwinUnameSysctls = [...][]byte{
+	[]byte("kern.ostype\x00"),
+	[]byte("kern.hostname\x00"),
+	[]byte("kern.osrelease\x00"),
+	[]byte("kern.version\x00"),
+	[]byte("hw.machine\x00"),
+}
+
+// darwinUnameVersion is the index of the version field.
+const darwinUnameVersion = 3
+
+// appleUtsnameField is the size of each field of Apple's utsname.
+const appleUtsnameField = 256
+
+// darwinUnameLinux serves the uname a Linux caller makes: no size, and a
+// Linux utsname at buf. Each value is read into one buffer the size of a
+// field of Apple's utsname, then cut to the Linux field. The host copies
+// nothing of a value that does not fit, so the Linux field is too small to
+// read into. A forked child can run this: it keeps nothing on the heap.
+// The domain name stays empty.
+//
+//go:nosplit
+func darwinUnameLinux(buf uintptr) (r1, r2, errno uintptr) {
+	if darwinFns.SysctlName == 0 {
+		return ^uintptr(0), 0, darwinENOSYS
+	}
+	*(*[LinuxUtsnameSize]byte)(unsafe.Pointer(buf)) = [LinuxUtsnameSize]byte{}
+	var value [appleUtsnameField]byte
+	for field := range darwinUnameSysctls {
+		value[0] = 0
+		length := uintptr(len(value))
+		result := int32(darwinLibcCall6(darwinFns.SysctlName,
+			uintptr(unsafe.Pointer(&darwinUnameSysctls[field][0])), uintptr(unsafe.Pointer(&value[0])),
+			uintptr(unsafe.Pointer(&length)), 0, 0, 0))
+		if result == -1 {
+			// Apple's uname takes ENOMEM as an answer too: the value is longer than its field.
+			if failure := darwinErrno(); failure != darwinENOMEM {
+				return ^uintptr(0), 0, failure
+			}
+		}
+		out := (*[LinuxUtsnameField]byte)(unsafe.Pointer(buf + uintptr(field)*LinuxUtsnameField))
+		for at := 0; at < LinuxUtsnameField-1 && value[at] != 0; at++ {
+			out[at] = value[at]
+		}
+	}
+	DarwinTidyVersion((*[LinuxUtsnameField]byte)(unsafe.Pointer(buf + darwinUnameVersion*LinuxUtsnameField)))
+	return 0, 0, 0
 }
