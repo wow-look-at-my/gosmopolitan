@@ -32,7 +32,7 @@ These pretend to succeed while doing nothing, so a caller cannot tell the operat
 | 14 | `src/syscall/filerange_cosmo.go` (macOS) | `copy_file_range` moves the bytes with reads and writes. It shares no blocks between the files. `memfd_create` stays ENOSYS: a file on disk is no file in memory. |
 | 15 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (shared memory on macOS) | `shmctl` removes a segment. A stat or a set of one is EINVAL, because the struct differs between the systems. `settimeofday` with a time zone and no time is EINVAL. |
 | 16 | `src/internal/runtime/syscall/cosmo/thread_cosmo_arm64.go` (macOS) | `prctl` takes `PR_SET_NAME` and `PR_GET_NAME`. Every other option is EINVAL, which is what Linux answers to an option it does not know. A thread nobody named reads an empty name. `tgkill` to a thread of another process is EPERM. |
-| 17 | `src/internal/runtime/syscall/cosmo/thread_cosmo_arm64.go` (macOS) | `sync_file_range` writes the data of the whole file, and it waits. `sched_getaffinity` names every CPU of the host. `sched_setaffinity` stays ENOSYS: a Mac binds no process to a CPU. |
+| 17 | `src/internal/runtime/syscall/cosmo/thread_cosmo_arm64.go` (macOS) | `sync_file_range` writes the data of the whole file, and it waits. `sched_getaffinity` and `sched_setaffinity` stay ENOSYS together: a Mac binds no process to a CPU, and a mask a program can read and not set misleads it. |
 | 5 | `src/syscall/bigbuf_cosmo.go` (statfs on macOS-Intel) | `cosmo.Darwin()` is set only on the arm64 XNU path, so on macOS-Intel the statfs conversion never runs and the amd64 size guard answers EINVAL to every statfs and fstatfs. |
 
 `src/internal/runtime/syscall/cosmo/testdata/darwin-unanswered.txt` lists every call of the Linux arm64 table that a macOS host answers ENOSYS to. Most of them have no meaning off a Linux kernel. `TestEveryLinuxCallIsServedOrListed` holds the list equal to the code. A call that gets a case leaves the list in the same change. A number that is new in the table fails the test until it has a case or a line.
@@ -46,7 +46,7 @@ init_module kexec_file_load keyctl memfd_create
 memfd_secret mlockall mount mount_setattr move_mount mremap munlockall
 name_to_handle_at openat2 open_by_handle_at open_tree perf_event_open
 pidfd_getfd pidfd_open pidfd_send_signal pivot_root process_vm_readv
-process_vm_writev ptrace reboot request_key sched_getattr sched_setaffinity
+process_vm_writev ptrace reboot request_key sched_getaffinity sched_getattr sched_setaffinity
 sched_setattr setfsgid setfsuid setns set_mempolicy signalfd4 splice syslog tee
 timerfd_create timerfd_gettime timerfd_settime umount2 unshare vmsplice
 ```

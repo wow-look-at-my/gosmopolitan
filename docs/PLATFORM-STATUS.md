@@ -178,11 +178,11 @@ System V shared memory goes to Apple's own calls, and so do the calls that set t
 shmget  shmat  shmdt  shmctl  sethostname  setdomainname  settimeofday  clock_settime
 ```
 
-The calls about a thread and its process are served too. The id of a thread is its `pthread_t`, so `tkill` and `tgkill` reach a thread of this process over `pthread_kill`. `getresuid` and `getresgid` read the saved id from `proc_pidinfo`. `prctl` names the calling thread and reads that name back. `sched_getaffinity` names every CPU of the host, because a Mac binds no process to a CPU. The same check holds them.
+The calls about a thread and its process are served too. The id of a thread is its `pthread_t`, so `tkill` and `tgkill` reach a thread of this process over `pthread_kill`. `getresuid` and `getresgid` read the saved id from `proc_pidinfo`. `prctl` names the calling thread and reads that name back. The same check holds them. A Mac binds no process to a CPU, so `sched_getaffinity` and `sched_setaffinity` both stay unanswered there.
 
 ```
 getrlimit  setrlimit  getresuid  getresgid  prctl  faccessat2  sync_file_range
-tkill  tgkill  rt_sigpending  sched_yield  sched_getaffinity
+tkill  tgkill  rt_sigpending  sched_yield
 ```
 
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
