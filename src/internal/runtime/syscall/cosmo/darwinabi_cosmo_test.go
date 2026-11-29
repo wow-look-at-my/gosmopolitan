@@ -310,6 +310,33 @@ func TestDarwinFallocatePlan(t *testing.T) {
 	}
 }
 
+func TestDarwinMsgFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		linux, apple uintptr
+	}{
+		{"none", 0, 0},
+		{"MSG_OOB", 0x1, 0x1},
+		{"MSG_PEEK", 0x2, 0x2},
+		{"MSG_DONTROUTE", 0x4, 0x4},
+		{"MSG_DONTWAIT", 0x40, 0x80},
+		{"MSG_EOR", 0x80, 0x8},
+		{"MSG_WAITALL", 0x100, 0x40},
+		{"MSG_NOSIGNAL is dropped", 0x4000, 0},
+		{"MSG_PEEK|MSG_DONTWAIT|MSG_NOSIGNAL", 0x4042, 0x82},
+	} {
+		got, ok := cosmo.DarwinMsgFlags(tc.linux)
+		if !ok || got != tc.apple {
+			t.Errorf("%s: %#x -> %#x, %v, want %#x", tc.name, tc.linux, got, ok, tc.apple)
+		}
+	}
+	for _, refused := range []uintptr{0x20, 0x8000, 0x2000, 0x40000000} {
+		if got, ok := cosmo.DarwinMsgFlags(refused); ok {
+			t.Errorf("flag %#x has no Apple flag, but maps to %#x", refused, got)
+		}
+	}
+}
+
 func TestDarwinPtySignal(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

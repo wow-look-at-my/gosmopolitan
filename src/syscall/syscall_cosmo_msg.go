@@ -102,8 +102,10 @@ func darwinRecvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n,
 	msg.Iovlen = 1
 	cloexec := flags&MSG_CMSG_CLOEXEC != 0
 	flags &^= MSG_CMSG_CLOEXEC
-	if n, err = recvmsg(fd, &msg, flags); err != nil {
-		return
+	// The host is called directly: the trap in Syscall is for a header in the Linux shape.
+	n, failure := hostRecvmsg(fd, &msg, flags)
+	if failure != 0 {
+		return 0, 0, 0, errnoErr(failure)
 	}
 	darwinFixRecvSockaddr(rsa, msg.Namelen)
 	recvflags = int(msg.Flags)
@@ -172,8 +174,10 @@ func darwinSendmsgN(fd int, p, oob []byte, ptr unsafe.Pointer, salen _Socklen, f
 	}
 	msg.Iov = &iov
 	msg.Iovlen = 1
-	if n, err = sendmsg(fd, &msg, flags); err != nil {
-		return 0, err
+	// The host is called directly: the trap in Syscall is for a header in the Linux shape.
+	n, failure := hostSendmsg(fd, &msg, flags)
+	if failure != 0 {
+		return 0, errnoErr(failure)
 	}
 	if len(oob) > 0 && len(p) == 0 {
 		n = 0

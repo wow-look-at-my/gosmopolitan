@@ -263,15 +263,16 @@ func darwinSockname(fn, s, rsa, alenp uintptr) (r1, r2, errno uintptr) {
 	return r1, r2, errno
 }
 
-// darwinCheckMsgFlags admits the send/recv flags whose values coincide on
-// Linux and Apple.
+// darwinMsgFlags gives the Apple form of the flags of a send or a receive.
+// It answers EINVAL for a flag Apple has no equal of.
 //
 //go:nosplit
-func darwinCheckMsgFlags(flags uintptr) uintptr {
-	if flags&^uintptr(0x7) != 0 {
-		return darwinEINVAL
+func darwinMsgFlags(flags uintptr) (apple, errno uintptr) {
+	apple, ok := DarwinMsgFlags(flags)
+	if !ok {
+		return 0, darwinEINVAL
 	}
-	return 0
+	return apple, 0
 }
 
 //go:nosplit
@@ -279,7 +280,8 @@ func darwinSendto(s, p, n, flags, to, tolen uintptr) (r1, r2, errno uintptr) {
 	if darwinFns.Sendto == 0 {
 		return ^uintptr(0), 0, darwinENOSYS
 	}
-	if e := darwinCheckMsgFlags(flags); e != 0 {
+	flags, e := darwinMsgFlags(flags)
+	if e != 0 {
 		return ^uintptr(0), 0, e
 	}
 	var buf [112]byte
@@ -295,7 +297,8 @@ func darwinRecvfrom(s, p, n, flags, from, fromlenp uintptr) (r1, r2, errno uintp
 	if darwinFns.Recvfrom == 0 {
 		return ^uintptr(0), 0, darwinENOSYS
 	}
-	if e := darwinCheckMsgFlags(flags); e != 0 {
+	flags, e := darwinMsgFlags(flags)
+	if e != 0 {
 		return ^uintptr(0), 0, e
 	}
 	r1, r2, errno = darwinCall(darwinFns.Recvfrom, s, p, n, flags, from, fromlenp)
@@ -320,7 +323,8 @@ func darwinSendmsg(s, msgp, flags uintptr) (r1, r2, errno uintptr) {
 	if darwinFns.Sendmsg == 0 {
 		return ^uintptr(0), 0, darwinENOSYS
 	}
-	if e := darwinCheckMsgFlags(flags); e != 0 {
+	flags, e := darwinMsgFlags(flags)
+	if e != 0 {
 		return ^uintptr(0), 0, e
 	}
 	if msgp == 0 {
@@ -361,7 +365,8 @@ func darwinRecvmsg(s, msgp, flags uintptr) (r1, r2, errno uintptr) {
 	if darwinFns.Recvmsg == 0 {
 		return ^uintptr(0), 0, darwinENOSYS
 	}
-	if e := darwinCheckMsgFlags(flags); e != 0 {
+	flags, e := darwinMsgFlags(flags)
+	if e != 0 {
 		return ^uintptr(0), 0, e
 	}
 	if msgp == 0 {
