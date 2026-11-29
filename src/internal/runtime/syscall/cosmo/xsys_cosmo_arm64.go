@@ -138,13 +138,11 @@ func darwinXsysCall(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uintptr,
 	case sysSETDOMAINNAME:
 		r1, r2, errno = darwinCallInt3(darwinFns.Setdomain, a1, a2, 0)
 	case sysSETTIMEOFDAY:
-		// Linux alone still takes a time zone here. A call with a zone and no time has no equal, and one with neither sets nothing.
-		switch {
-		case a1 != 0:
-			r1, r2, errno = darwinCallInt3(darwinFns.Settime, a1, 0, 0)
-		case a2 != 0:
+		// Linux alone still takes a time zone here, and a call with a zone and no time has no equal. A call with neither goes to the host as it is.
+		if a1 == 0 && a2 != 0 {
 			return ^uintptr(0), 0, darwinEINVAL, true
 		}
+		r1, r2, errno = darwinCallInt3(darwinFns.Settime, a1, 0, 0)
 	case sysCLOCKSETTIME:
 		// The realtime clock is the one a program can set.
 		if a1 != linuxClockRealtime {

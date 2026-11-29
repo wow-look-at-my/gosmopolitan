@@ -75,5 +75,6 @@ func xsysHostSetters(s *softStep) {
 	_, _, errno = syscall.Syscall(xsysSettimeofday, uintptr(unsafe.Pointer(&wrong)), 0, 0)
 	servedAs("settimeofday", errno, syscall.EINVAL, syscall.EPERM)
 	_, _, errno = syscall.Syscall(xsysSettimeofday, 0, 0, 0)
-	servedAs("settimeofday of nothing", errno, 0)
+	// A system checks who may set the time before it reads what to set.
+	servedAs("settimeofday of nothing", errno, 0, syscall.EPERM)
 }
