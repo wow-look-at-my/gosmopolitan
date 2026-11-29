@@ -711,7 +711,17 @@ jobs:
         shell: bash
         run: |
           # The macOS runner has a logged-in screen, where Activity Monitor runs.
-          if [ "${{ runner.os }}" = macOS ]; then brew install htop btop; export APETEST_GUI=1; else sudo apt-get install -y htop btop; fi
+          if [ "${{ runner.os }}" = macOS ]; then
+            brew install htop btop
+            export APETEST_GUI=1
+          else
+            # One mirror answered 503 for btop and the single apt-get failed the job on it (job 141289560576), so the fetch is tried again.
+            for attempt in 1 2 3; do
+              if sudo apt-get install -y -o Acquire::Retries=3 htop btop; then break; fi
+              if [ "$attempt" -eq 3 ]; then exit 1; fi
+              sudo apt-get update -o Acquire::Retries=3
+            done
+          fi
           cd testdata/ape/apetest
           bins="$PWD/../../../binaries/ape-binary-${{ runner.os }}"
           APETEST_TUI_TOOLS="htop btop" FIZZBUZZ_BIN="$bins/fizzbuzz.com" RUNTIMEPROBE_BIN="$bins/runtimeprobe.com" sh ./with-deadline.sh 480 go test -v -run '^(TestDarwinLaunchIsNoSlowerThanTheOldBoot|TestLinuxLaunchIsNoSlowerThanTheOldLoader|TestProcessListShowsTheProgram|TestTUIProcessListsShowTheProgram|TestActivityMonitorShowsTheProgram)$' .
