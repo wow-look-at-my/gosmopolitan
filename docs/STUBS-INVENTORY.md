@@ -33,7 +33,9 @@ These pretend to succeed while doing nothing, so a caller cannot tell the operat
 | 15 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (shared memory on macOS) | `shmctl` removes a segment. A stat or a set of one is EINVAL, because the struct differs between the systems. `settimeofday` with a time zone and no time is EINVAL. |
 | 5 | `src/syscall/bigbuf_cosmo.go` (statfs on macOS-Intel) | `cosmo.Darwin()` is set only on the arm64 XNU path, so on macOS-Intel the statfs conversion never runs and the amd64 size guard answers EINVAL to every statfs and fstatfs. |
 
-A macOS host answers ENOSYS to the calls below, which golang.org/x/sys/unix issues on Linux. Most of them have no meaning off a Linux kernel. The list comes from the Linux arm64 table, less the numbers the darwin dispatch and the traps of package syscall take.
+`src/internal/runtime/syscall/cosmo/testdata/darwin-unanswered.txt` lists every call of the Linux arm64 table that a macOS host answers ENOSYS to. Most of them have no meaning off a Linux kernel. `TestEveryLinuxCallIsServedOrListed` holds the list equal to the code. A call that gets a case leaves the list in the same change. A number that is new in the table fails the test until it has a case or a line.
+
+Of that list, golang.org/x/sys/unix issues these on Linux:
 
 ```
 acct add_key adjtimex capget capset clock_adjtime delete_module faccessat2
