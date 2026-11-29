@@ -257,7 +257,7 @@ func darwinClockNanosleep(clock, flags, request, remain uintptr) (r1, r2, errno 
 }
 
 // darwinSyncfs serves syncfs with sync: Apple has no call for one file
-// system, and a sync of every one writes this one too.
+// system, and a sync of every one writes this too.
 //
 //go:nosplit
 func darwinSyncfs(fd uintptr) (r1, r2, errno uintptr) {
@@ -299,7 +299,7 @@ func darwinSigprocmask(how, set, old, size uintptr) (r1, r2, errno uintptr) {
 	return 0, 0, 0
 }
 
-// What the shared memory calls take. Both systems give these one value.
+// What the shared memory calls take. Both systems give these value.
 const (
 	shmModeAndCreate = 0o3777
 	shmReadOnly      = 0o10000
@@ -307,7 +307,7 @@ const (
 	ipcRemove        = 0
 )
 
-// darwinCallInt3 calls a libc function of up to three arguments that returns a C int.
+// darwinCallInt3 calls a libc function of a bounded number of arguments that returns a C int.
 //
 //go:nosplit
 func darwinCallInt3(fn, a1, a2, a3 uintptr) (r1, r2, errno uintptr) {
