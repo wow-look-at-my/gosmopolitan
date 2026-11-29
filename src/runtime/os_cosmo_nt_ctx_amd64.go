@@ -17,6 +17,12 @@ import (
 // CONTEXT_AMD64 | CONTEXT_CONTROL: capture SegSs/Rsp/SegCs/Rip/EFlags only. asyncPreempt saves everything else itself.
 const _NT_CONTEXT_CONTROL = 0x100001
 
+// The flags that size the CONTEXT an exception pushes: every register group, and the extended state.
+const (
+	_NT_CONTEXT_ALL    = 0x10001f
+	_NT_CONTEXT_XSTATE = 0x100040
+)
+
 // ntM128A is the win64 M128A (several bytes).
 type ntM128A struct {
 	low  uint64

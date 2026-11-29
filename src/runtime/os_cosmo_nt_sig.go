@@ -115,6 +115,45 @@ func ntInitSignals() {
 	ntSetTEBStackBounds(_NT_TEB_WIDE_BASE, _NT_TEB_WIDE_LIMIT)
 }
 
+const (
+	_NT_ERROR_NOT_SUPPORTED       = 50
+	_NT_ERROR_INSUFFICIENT_BUFFER = 122
+)
+
+// ntExceptionStackReserve returns how many bytes NT can write below a
+// goroutine's stack pointer when it dispatches an exception on that stack.
+// The CONTEXT it pushes holds the extended CPU state the OS enabled, so its
+// size comes from the host. This is exceptionStackReserve of os_windows.go.
+func ntExceptionStackReserve() uintptr {
+	// The EXCEPTION_RECORD, the alignment, and the frames below the CONTEXT until ntSigtrampGo switches to g0.
+	const dispatchOverhead = 2048
+
+	n, errno := ntInitializeContextSize(_NT_CONTEXT_ALL | _NT_CONTEXT_XSTATE)
+	switch {
+	case errno == _NT_ERROR_INVALID_PARAMETER && goarch.IsArm64 == 1:
+		// An arm64 kernel before a later windows 24H2 does not define CONTEXT_XSTATE.
+		fallthrough
+	case errno == _NT_ERROR_NOT_SUPPORTED:
+		// No extended state.
+		n, errno = ntInitializeContextSize(_NT_CONTEXT_ALL)
+	}
+	if errno != 0 {
+		print("runtime: InitializeContext failed; errno=", errno, "\n")
+		throw("InitializeContext failed")
+	}
+	return uintptr(n) + dispatchOverhead
+}
+
+// ntInitializeContextSize returns the size of a CONTEXT with the given flags.
+func ntInitializeContextSize(contextFlags uint32) (n uint32, errno uintptr) {
+	// With a nil buffer, InitializeContext fails with ERROR_INSUFFICIENT_BUFFER and returns the size of the CONTEXT.
+	_, errno = ntcallE(ntInitializeContextFn, 0, uintptr(contextFlags), 0, uintptr(unsafe.Pointer(&n)), 0, 0, 0)
+	if errno != _NT_ERROR_INSUFFICIENT_BUFFER {
+		return 0, errno
+	}
+	return n, 0
+}
+
 // ntExcToLinuxSig translates an NT exception code to the Linux signal number
 // (and siginfo si_code value) the fork's linux-shaped sigpanic expects in
 // gp.sig/gp.sigcode0. sig == 0 means "not a code we handle". The handled set

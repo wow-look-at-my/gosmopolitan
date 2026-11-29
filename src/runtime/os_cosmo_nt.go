@@ -121,6 +121,7 @@ var (
 	ntSuspendThreadFn               uintptr
 	ntResumeThreadFn                uintptr
 	ntGetThreadContextFn            uintptr
+	ntInitializeContextFn           uintptr
 	ntSetThreadContextFn            uintptr
 	ntSetConsoleCtrlHandlerFn       uintptr
 	ntCreateEventWFn                uintptr
@@ -237,6 +238,7 @@ var (
 	ntNameSuspendThread     = []byte("SuspendThread\x00")
 	ntNameResumeThread      = []byte("ResumeThread\x00")
 	ntNameGetThreadContext  = []byte("GetThreadContext\x00")
+	ntNameInitializeContext = []byte("InitializeContext\x00")
 	ntNameSetThreadContext  = []byte("SetThreadContext\x00")
 	ntNameSetConsoleCtrlH   = []byte("SetConsoleCtrlHandler\x00")
 	ntNameCreateEventW      = []byte("CreateEventW\x00")
@@ -517,6 +519,7 @@ func ntResolve() {
 	ntSuspendThreadFn = k32sym(&ntNameSuspendThread[0])
 	ntResumeThreadFn = k32sym(&ntNameResumeThread[0])
 	ntGetThreadContextFn = k32sym(&ntNameGetThreadContext[0])
+	ntInitializeContextFn = k32sym(&ntNameInitializeContext[0])
 	ntSetThreadContextFn = k32sym(&ntNameSetThreadContext[0])
 	ntSetConsoleCtrlHandlerFn = k32sym(&ntNameSetConsoleCtrlH[0])
 	ntCreateEventWFn = k32sym(&ntNameCreateEventW[0])
