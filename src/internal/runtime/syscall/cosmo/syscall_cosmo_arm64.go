@@ -165,6 +165,27 @@ type DarwinFns struct {
 	Yield      uintptr
 	Sigpending uintptr
 
+	// The calls. Getsched and Setsched are pthread_getschedparam and pthread_setschedparam.
+	PrioMax    uintptr
+	PrioMin    uintptr
+	Getsched   uintptr
+	Setsched   uintptr
+	CPUNumber  uintptr
+	Seteuid    uintptr
+	Setegid    uintptr
+	Acct       uintptr
+	Unmount    uintptr
+	Sigsuspend uintptr
+	Msgget     uintptr
+	Msgsnd     uintptr
+	Msgrcv     uintptr
+	Msgctl     uintptr
+	Semget     uintptr
+	Semop      uintptr
+	Semctl     uintptr
+	UlockWait  uintptr
+	UlockWake  uintptr
+
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
 	Setuid       uintptr
@@ -425,6 +446,9 @@ func darwinCall(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uintptr) {
 }
 
 func darwinLibcCallVariadic1(fn, a1, a2, v1 uintptr) uintptr
+
+// darwinLibcCallVariadic3 calls a variadic libc function of multiple fixed arguments.
+func darwinLibcCallVariadic3(fn, a1, a2, a3, v1 uintptr) uintptr
 
 //
 //go:nosplit
@@ -705,6 +729,9 @@ func syscall6SlowDarwin(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uint
 		return darwinKill(a1, a2)
 	}
 	if r1, r2, errno, served := darwinXsysCall(num, a1, a2, a3, a4, a5, a6); served {
+		return r1, r2, errno
+	}
+	if r1, r2, errno, served := darwinEmulatedCall(num, a1, a2, a3, a4, a5); served {
 		return r1, r2, errno
 	}
 	// Not emulated. Return ENOSYS so the failure is visible rather than pretending the call succeeded.

@@ -183,7 +183,7 @@ func TestEveryLinuxCallIsServedOrListed(t *testing.T) {
 
 	dispatch := coverageFiles(t, ".")
 	serve("the darwin dispatch", coverageConsts(dispatch), coverageCompared(dispatch, "num", func(function string) bool {
-		return function == "syscall6SlowDarwin" || function == "darwinXsysCall"
+		return function == "syscall6SlowDarwin" || function == "darwinXsysCall" || function == "darwinEmulatedCall"
 	}))
 
 	assembly, err := os.ReadFile("asm_cosmo_arm64.s")
