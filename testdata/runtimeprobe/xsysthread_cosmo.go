@@ -3,14 +3,13 @@
 
 //go:build cosmo
 
-// xsysthread_cosmo.go checks the calls about a thread and its process: limits, ids, names, signals and CPUs.
+// xsysthread_cosmo.go checks the calls about a thread and its process: limits, ids, names and signals.
 
 package main
 
 import (
 	"bytes"
 	"fmt"
-	"math/bits"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -26,7 +25,6 @@ func xsysThreads(s *softStep) {
 	xsysThreadName(s)
 	xsysAccess(s)
 	xsysThreadSignal(s)
-	xsysCPUs(s)
 }
 
 func xsysLimits(s *softStep) {
@@ -167,29 +165,4 @@ func xsysThreadSignal(s *softStep) {
 	}
 	_, _, errno = syscall.RawSyscall(xsysSchedYield, 0, 0, 0)
 	s.do("sched_yield", errnoError(errno))
-}
-
-// xsysCPUs reads the CPUs this process can run on. The runtime counts the
-// same ones.
-func xsysCPUs(s *softStep) {
-	var mask [128]byte
-	size, _, errno := syscall.RawSyscall(xsysGetaffinity, 0, uintptr(len(mask)), uintptr(unsafe.Pointer(&mask[0])))
-	if !s.do("sched_getaffinity", errnoError(errno)) {
-		return
-	}
-	if size == 0 || size > uintptr(len(mask)) || size%8 != 0 {
-		s.do("sched_getaffinity", fmt.Errorf("it wrote a mask of %d bytes", size))
-		return
-	}
-	count := 0
-	for _, part := range mask[:size] {
-		count += bits.OnesCount8(part)
-	}
-	if count != runtime.NumCPU() {
-		s.do("sched_getaffinity", fmt.Errorf("the mask names %d CPUs, and the runtime counts %d", count, runtime.NumCPU()))
-	}
-	var short [4]byte
-	if _, _, errno = syscall.RawSyscall(xsysGetaffinity, 0, uintptr(len(short)), uintptr(unsafe.Pointer(&short[0]))); errno != syscall.EINVAL {
-		s.do("sched_getaffinity into no whole word", fmt.Errorf("%v, want EINVAL", errno))
-	}
 }

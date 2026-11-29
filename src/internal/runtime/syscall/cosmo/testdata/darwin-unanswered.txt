@@ -102,6 +102,7 @@ rt_sigtimedwait
 rt_tgsigqueueinfo
 sched_get_priority_max
 sched_get_priority_min
+sched_getaffinity
 sched_getattr
 sched_getparam
 sched_getscheduler

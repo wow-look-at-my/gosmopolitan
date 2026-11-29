@@ -70,33 +70,3 @@ const (
 	prctlSetName = 15
 	prctlGetName = 16
 )
-
-// cpuMaskWord is the size of the word a Linux CPU mask is made of.
-const cpuMaskWord = 8
-
-// DarwinCPUMask writes the mask of a host where a process can run on every
-// CPU. It returns the size Linux gives a mask for that host. The second
-// result is false when the buffer cannot hold that mask, or is not made of
-// whole words.
-//
-//go:nosplit
-func DarwinCPUMask(mask []byte, cpus int) (size int, ok bool) {
-	if cpus <= 0 || len(mask)%cpuMaskWord != 0 {
-		return 0, false
-	}
-	size = (cpus + cpuMaskWord*8 - 1) / (cpuMaskWord * 8) * cpuMaskWord
-	if len(mask) < size {
-		return 0, false
-	}
-	for at := 0; at < size; at++ {
-		switch {
-		case cpus >= 8:
-			mask[at] = 0xff
-			cpus -= 8
-		default:
-			mask[at] = byte(1)<<uint(cpus) - 1
-			cpus = 0
-		}
-	}
-	return size, true
-}

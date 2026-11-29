@@ -45,7 +45,7 @@ func checkXsysCalls() {
 	xsysShared(s)
 	xsysHostSetters(s)
 	xsysThreads(s)
-	s.finish("exit_group, clock_getres, times, the interval timer, fadvise, preadv2, pwritev2, the descriptor xattr calls, statx, sysinfo, clock_nanosleep, syncfs, rt_sigprocmask, copy_file_range, close_range, shared memory, the calls that set the host, the limits, the saved ids, the name of a thread, faccessat2, sync_file_range, tgkill, rt_sigpending, sched_yield and sched_getaffinity answer")
+	s.finish("exit_group, clock_getres, times, the interval timer, fadvise, preadv2, pwritev2, the descriptor xattr calls, statx, sysinfo, clock_nanosleep, syncfs, rt_sigprocmask, copy_file_range, close_range, shared memory, the calls that set the host, the limits, the saved ids, the name of a thread, faccessat2, sync_file_range, tgkill, rt_sigpending and sched_yield answer")
 }
 
 func xsysExit(s *softStep) {

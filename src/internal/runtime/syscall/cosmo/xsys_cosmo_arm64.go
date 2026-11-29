@@ -42,7 +42,6 @@ const (
 const (
 	sysSYNCRANGE    = 84
 	sysSCHEDYIELD   = 124
-	sysGETAFFINITY  = 123
 	sysTKILL        = 130
 	sysTGKILL       = 131
 	sysRTSIGPENDING = 136
@@ -172,8 +171,6 @@ func darwinXsysCall(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uintptr,
 		r1, r2, errno = darwinTgkill(a1, a2, a3)
 	case sysSCHEDYIELD:
 		r1, r2, errno = darwinCallInt3(darwinFns.Yield, 0, 0, 0)
-	case sysGETAFFINITY:
-		r1, r2, errno = darwinGetaffinity(a1, a2, a3)
 	case sysRTSIGPENDING:
 		r1, r2, errno = darwinSigpending(a1, a2)
 	default:

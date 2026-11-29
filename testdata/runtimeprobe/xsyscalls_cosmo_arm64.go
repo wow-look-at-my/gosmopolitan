@@ -39,7 +39,6 @@ const (
 	xsysShmdt        = 197
 
 	xsysSyncFileRange = 84
-	xsysGetaffinity   = 123
 	xsysSchedYield    = 124
 	xsysTkill         = 130
 	xsysTgkill        = 131

@@ -11,15 +11,10 @@ import "unsafe"
 
 const (
 	darwinEPERM = 1
-	darwinESRCH = 3
 
 	// syncRangeFlags is every flag sync_file_range takes.
 	syncRangeFlags = 7
-	// cpuMaskMax is the size of the largest CPU mask this file writes.
-	cpuMaskMax = 128
 )
-
-var darwinCPUCountSysctl = [...]byte{'h', 'w', '.', 'n', 'c', 'p', 'u', 0}
 
 // darwinSavedIds serves getresuid and getresgid. Apple has neither call,
 // and proc_pidinfo is the one that reads the saved id of a process.
@@ -141,44 +136,6 @@ func darwinTgkill(process, thread, sig uintptr) (r1, r2, errno uintptr) {
 		return ^uintptr(0), 0, darwinEPERM
 	}
 	return darwinThreadKill(thread, sig)
-}
-
-// darwinGetaffinity serves sched_getaffinity. Apple binds no process to a
-// CPU, so the mask names every CPU of the host. The result is the size of
-// the mask, as the Linux call returns it.
-//
-//go:nosplit
-func darwinGetaffinity(pid, length, mask uintptr) (r1, r2, errno uintptr) {
-	if mask == 0 {
-		return ^uintptr(0), 0, darwinEFAULT
-	}
-	if darwinFns.SysctlName == 0 {
-		return ^uintptr(0), 0, darwinENOSYS
-	}
-	if pid != 0 {
-		// A signal of zero asks only if the process is there.
-		if _, _, failure := darwinKill(pid, 0); failure == darwinESRCH {
-			return ^uintptr(0), 0, darwinESRCH
-		}
-	}
-	var cpus int32
-	size := unsafe.Sizeof(cpus)
-	if int32(darwinLibcCall6(darwinFns.SysctlName, uintptr(unsafe.Pointer(&darwinCPUCountSysctl[0])), uintptr(unsafe.Pointer(&cpus)), uintptr(unsafe.Pointer(&size)), 0, 0, 0)) == -1 {
-		return ^uintptr(0), 0, darwinErrno()
-	}
-	var local [cpuMaskMax]byte
-	room := len(local)
-	if length < cpuMaskMax {
-		room = int(length)
-	}
-	wrote, ok := DarwinCPUMask(local[:room], int(cpus))
-	if !ok {
-		return ^uintptr(0), 0, darwinEINVAL
-	}
-	for at := 0; at < wrote; at++ {
-		*(*byte)(unsafe.Pointer(mask + uintptr(at))) = local[at]
-	}
-	return uintptr(wrote), 0, 0
 }
 
 // darwinSigpending serves rt_sigpending. The set takes Linux signal numbers.
