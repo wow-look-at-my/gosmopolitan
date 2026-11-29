@@ -195,6 +195,7 @@ sched_getscheduler  sched_setscheduler  sched_getparam  sched_setparam
 sched_get_priority_max  sched_get_priority_min  getcpu  rt_sigsuspend
 setresuid  setresgid  setfsuid  setfsgid  mlock2  readahead  acct  umount2
 msgget  msgsnd  msgrcv  msgctl  semget  semop  semtimedop  semctl
+splice  vmsplice  openat2  execveat
 ```
 
 A build names the calls that stay unanswered. The link of the arm64 code prints a `portability warning` for each function outside the standard library that issues such a call. It prints one too for a function that calls a function of package syscall or of golang.org/x/sys/unix that issues one. The warning has the file and the first line of the function.

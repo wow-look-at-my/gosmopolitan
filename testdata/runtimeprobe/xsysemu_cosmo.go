@@ -30,6 +30,7 @@ func xsysEmulated(s *softStep) {
 	xsysFutexWaits(s)
 	xsysTimerfd(s)
 	xsysMemfd(s)
+	xsysPipesAndPaths(s)
 	xsysSocketTimeLimit(s)
 }
 
@@ -421,6 +422,66 @@ func xsysMemfd(s *softStep) {
 	}
 	if _, _, errno = syscall.Syscall(xsysMemfdCreate, uintptr(unsafe.Pointer(name)), 0x4000, 0); errno != syscall.EINVAL {
 		s.do("memfd_create with a flag no system has", fmt.Errorf("%v, want EINVAL", errno))
+	}
+}
+
+// xsysOpenHow is Linux's struct open_how.
+type xsysOpenHow struct {
+	Flags   uint64
+	Mode    uint64
+	Resolve uint64
+}
+
+// xsysPipesAndPaths checks splice, vmsplice and openat2.
+func xsysPipesAndPaths(s *softStep) {
+	const openat2, nonblock = 437, 0x2
+	var pipe [2]int
+	if !s.do("pipe2", syscall.Pipe2(pipe[:], syscall.O_CLOEXEC)) {
+		return
+	}
+	defer syscall.Close(pipe[0])
+	defer syscall.Close(pipe[1])
+	path := filepath.Join(os.TempDir(), fmt.Sprintf("runtimeprobe-splice-%d", os.Getpid()))
+	name, _ := syscall.BytePtrFromString(path)
+	how := xsysOpenHow{Flags: syscall.O_RDWR | syscall.O_CREAT | syscall.O_TRUNC, Mode: 0o600}
+	fd, _, errno := syscall.Syscall6(openat2, ^uintptr(99), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&how)), unsafe.Sizeof(how), 0, 0)
+	if errno == syscall.ENOSYS && cosmoHostOS() == "linux" {
+		// The kernel of this host is older than the call.
+		fd, _, errno = syscall.Syscall6(syscall.SYS_OPENAT, ^uintptr(99), uintptr(unsafe.Pointer(name)), uintptr(how.Flags), uintptr(how.Mode), 0, 0)
+	}
+	if !s.do("openat2", errnoError(errno)) {
+		return
+	}
+	file := int(fd)
+	defer syscall.Close(file)
+	defer os.Remove(path)
+
+	parts := [][]byte{[]byte("one "), []byte("two")}
+	vectors := make([]syscall.Iovec, len(parts))
+	for i, part := range parts {
+		vectors[i].Base = &part[0]
+		vectors[i].SetLen(len(part))
+	}
+	wrote, _, errno := syscall.Syscall6(syscall.SYS_VMSPLICE, uintptr(pipe[1]), uintptr(unsafe.Pointer(&vectors[0])), uintptr(len(vectors)), 0, 0, 0)
+	if !s.do("vmsplice", errnoError(errno)) || wrote != 7 {
+		s.do("vmsplice", fmt.Errorf("it wrote %d bytes, want 7", wrote))
+		return
+	}
+	at := int64(2)
+	moved, _, errno := syscall.Syscall6(syscall.SYS_SPLICE, uintptr(pipe[0]), 0, fd, uintptr(unsafe.Pointer(&at)), 64, 0)
+	if s.do("splice of a pipe to a file", errnoError(errno)) && (moved != 7 || at != 9) {
+		s.do("splice of a pipe to a file", fmt.Errorf("it moved %d bytes and the offset is %d, want 7 and 9", moved, at))
+	}
+	at = 2
+	moved, _, errno = syscall.Syscall6(syscall.SYS_SPLICE, fd, uintptr(unsafe.Pointer(&at)), uintptr(pipe[1]), 0, 3, 0)
+	if s.do("splice of a file to a pipe", errnoError(errno)) && moved == 3 {
+		got := make([]byte, 8)
+		if n, err := syscall.Read(pipe[0], got); err != nil || string(got[:n]) != "one" {
+			s.do("splice of a file to a pipe", fmt.Errorf("the pipe then holds %q, %v, want one", got[:n], err))
+		}
+	}
+	if _, _, errno = syscall.Syscall6(syscall.SYS_SPLICE, uintptr(pipe[0]), 0, fd, 0, 8, nonblock); errno != syscall.EAGAIN {
+		s.do("splice of an empty pipe that must not wait", fmt.Errorf("%v, want EAGAIN", errno))
 	}
 }
 

@@ -121,6 +121,50 @@ func TimerfdGetEmulatedForTest(fd int, value *timerfdSpec) error {
 
 const MemfdCreateForTest = sysMemfdCreate
 
+// Export for pipecalls_cosmo_test.go and atcalls_cosmo_test.go.
+const (
+	Openat2ForTest  = sysOpenat2
+	ExecveatForTest = sysExecveat
+)
+
+type OpenHowForTest = openHow
+
+func SpliceEmulatedForTest(from int, fromAt *int64, to int, toAt *int64, length int, flags int) (int, error) {
+	moved, errno := spliceCopy(from, fromAt, to, toAt, length, uintptr(flags))
+	if errno != 0 {
+		return 0, errno
+	}
+	return int(moved), nil
+}
+
+func VmspliceEmulatedForTest(fd int, vectors []Iovec, flags int) (int, error) {
+	wrote, errno := vmspliceWrite(fd, uintptr(unsafe.Pointer(&vectors[0])), uintptr(len(vectors)), uintptr(flags))
+	if errno != 0 {
+		return 0, errno
+	}
+	return int(wrote), nil
+}
+
+func Openat2EmulatedForTest(dirfd int, path string, how *openHow, size uintptr) (int, error) {
+	text, err := BytePtrFromString(path)
+	if err != nil {
+		return -1, err
+	}
+	fd, errno := openAt2(uintptr(dirfd), uintptr(unsafe.Pointer(text)), how, size)
+	if errno != 0 {
+		return -1, errno
+	}
+	return int(fd), nil
+}
+
+func ExecveatEmulatedForTest(dirfd int, path string, argv, envp []*byte, flags int) error {
+	text, err := BytePtrFromString(path)
+	if err != nil {
+		return err
+	}
+	return execveAt(dirfd, text, uintptr(unsafe.Pointer(&argv[0])), uintptr(unsafe.Pointer(&envp[0])), uintptr(flags))
+}
+
 func MemfdEmulatedForTest(name string, flags int) (int, error) {
 	text, err := BytePtrFromString(name)
 	if err != nil {

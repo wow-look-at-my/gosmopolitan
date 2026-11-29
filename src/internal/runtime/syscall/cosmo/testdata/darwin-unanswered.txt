@@ -11,7 +11,6 @@ clock_adjtime
 clone
 clone3
 delete_module
-execveat
 fanotify_init
 fanotify_mark
 finit_module
@@ -63,7 +62,6 @@ name_to_handle_at
 nfsservctl
 open_by_handle_at
 open_tree
-openat2
 perf_event_open
 personality
 pidfd_getfd
@@ -101,7 +99,6 @@ set_robust_list
 set_tid_address
 setns
 signalfd4
-splice
 swapoff
 swapon
 syslog
@@ -114,4 +111,3 @@ timer_settime
 unshare
 userfaultfd
 vhangup
-vmsplice
