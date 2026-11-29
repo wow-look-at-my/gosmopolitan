@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# toolid-hosts.sh -- a go command built for another host prints the tool IDs of this.
+# toolid-hosts.sh -- a go command built for another host prints the tool IDs of this host's, and compiles the same archives.
 set -euo pipefail
 
 root=$PWD

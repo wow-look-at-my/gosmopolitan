@@ -40,8 +40,9 @@ tests:
 			- "buildID="
 
 	# A tool ID that follows the host gives each host its own cache keys, and a
-	# new ID after each change to one platform's runtime.
-	- desc: a go command built for another host reports the same tool IDs
+	# new ID after each change to one platform's runtime. One ID is safe only
+	# when both go commands compile the same archive, so the script holds that too.
+	- desc: a go command built for another host reports the same tool IDs and compiles the same archives
 	  cmd: dats/checks/toolid-hosts.sh
 	  exit: 0
 	  timeout: 20m
