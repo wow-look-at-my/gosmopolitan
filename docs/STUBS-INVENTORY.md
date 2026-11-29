@@ -28,22 +28,24 @@ These pretend to succeed while doing nothing, so a caller cannot tell the operat
 | 10 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (macOS) | `preadv2` and `pwritev2` with a flag are EOPNOTSUPP. `fadvise64` checks its arguments and advises nothing: Apple has no call that takes the advice. |
 | 11 | `src/syscall/statx_cosmo.go` (macOS) | `statx` fills the fields of a stat. Its mask names no time of birth. |
 | 12 | `src/syscall/sysinfo_cosmo.go` (macOS) | `sysinfo` reports no shared memory and no buffer memory. The host counts neither. |
+| 13 | `src/internal/runtime/syscall/cosmo/xsys_cosmo_arm64.go` (macOS) | `clock_nanosleep` takes the realtime and the monotonic clock. Another clock is EINVAL. `syncfs` writes every file system, because Apple has no call for one. |
+| 14 | `src/syscall/filerange_cosmo.go` (macOS) | `copy_file_range` moves the bytes with reads and writes. It shares no blocks between the files. `memfd_create` stays ENOSYS: a file on disk is no file in memory. |
 | 5 | `src/syscall/bigbuf_cosmo.go` (statfs on macOS-Intel) | `cosmo.Darwin()` is set only on the arm64 XNU path, so on macOS-Intel the statfs conversion never runs and the amd64 size guard answers EINVAL to every statfs and fstatfs. |
 
 A macOS host answers ENOSYS to the calls below, which golang.org/x/sys/unix issues on Linux. Most of them have no meaning off a Linux kernel. The list comes from the Linux arm64 table, less the numbers the darwin dispatch and the traps of package syscall take.
 
 ```
-acct add_key adjtimex capget capset clock_adjtime clock_nanosleep clock_settime
-close_range copy_file_range delete_module faccessat2 fanotify_init fanotify_mark
-finit_module fsconfig fsmount fsopen fspick getresgid getresuid getrlimit
-init_module kexec_file_load keyctl memfd_create memfd_secret mlockall mount
-mount_setattr move_mount mremap munlockall name_to_handle_at openat2
-open_by_handle_at open_tree perf_event_open pidfd_getfd pidfd_open
-pidfd_send_signal pivot_root prctl process_vm_readv process_vm_writev ptrace
-reboot request_key rt_sigprocmask sched_getattr sched_setattr setdomainname
-setfsgid setfsuid sethostname setns settimeofday set_mempolicy shmat shmctl shmdt
-shmget signalfd4 splice syncfs sync_file_range syslog tee tgkill timerfd_create
-timerfd_gettime timerfd_settime umount2 unshare vmsplice
+acct add_key adjtimex capget capset clock_adjtime clock_settime delete_module
+faccessat2 fanotify_init fanotify_mark finit_module fsconfig fsmount fsopen
+fspick getresgid getresuid getrlimit init_module kexec_file_load keyctl
+memfd_create memfd_secret mlockall mount mount_setattr move_mount mremap
+munlockall name_to_handle_at openat2 open_by_handle_at open_tree
+perf_event_open pidfd_getfd pidfd_open pidfd_send_signal pivot_root prctl
+process_vm_readv process_vm_writev ptrace reboot request_key sched_getattr
+sched_setattr setdomainname setfsgid setfsuid sethostname setns settimeofday
+set_mempolicy shmat shmctl shmdt shmget signalfd4 splice sync_file_range syslog
+tee tgkill timerfd_create timerfd_gettime timerfd_settime umount2 unshare
+vmsplice
 ```
 
 ## 3. Unverified paths

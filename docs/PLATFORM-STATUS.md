@@ -166,6 +166,12 @@ exit_group  clock_getres  times  getitimer  setitimer  fadvise64  preadv2  pwrit
 fsetxattr  fgetxattr  flistxattr  removexattr  lremovexattr  fremovexattr  statx  sysinfo
 ```
 
+A Mac has no one equal of the calls below, and each is built from what it has. `clock_nanosleep` to a point in time reads the clock and sleeps for the rest. `rt_sigprocmask` changes the mask of the calling thread, in Linux signal numbers. `copy_file_range` copies between regular files. `close_range` works on the descriptors that are open. The same check holds them.
+
+```
+clock_nanosleep  syncfs  rt_sigprocmask  copy_file_range  close_range
+```
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.

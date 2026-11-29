@@ -143,6 +143,9 @@ type DarwinFns struct {
 	Getitimer  uintptr
 	Setitimer  uintptr
 	Times      uintptr
+	Nanosleep  uintptr
+	ClockGet   uintptr
+	Sigmask    uintptr
 
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr

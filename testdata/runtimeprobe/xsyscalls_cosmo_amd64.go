@@ -23,4 +23,10 @@ const (
 	xsysPwritev2     = 328
 	xsysStatx        = 332
 	xsysSysinfo      = 99
+
+	xsysClockNanosleep = 230
+	xsysSigprocmask    = 14
+	xsysSyncfs         = 306
+	xsysCopyFileRange  = 326
+	xsysCloseRange     = 436
 )

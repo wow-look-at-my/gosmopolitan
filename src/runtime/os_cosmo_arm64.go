@@ -261,6 +261,9 @@ var (
 	dlsymNameFrmxattr    = []byte("fremovexattr\x00")
 	dlsymNameGetitimer   = []byte("getitimer\x00")
 	dlsymNameTimes       = []byte("times\x00")
+	dlsymNameNanosleep   = []byte("nanosleep\x00")
+	dlsymNameClockGet    = []byte("clock_gettime\x00")
+	dlsymNameSigmask     = []byte("pthread_sigmask\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 
@@ -443,6 +446,9 @@ func osArchInit() {
 		Getitimer:   cosmoDlsym(&dlsymNameGetitimer[0]),
 		Setitimer:   cosmoDlsym(&dlsymNameSetitimer[0]),
 		Times:       cosmoDlsym(&dlsymNameTimes[0]),
+		Nanosleep:   cosmoDlsym(&dlsymNameNanosleep[0]),
+		ClockGet:    cosmoDlsym(&dlsymNameClockGet[0]),
+		Sigmask:     cosmoDlsym(&dlsymNameSigmask[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 

@@ -11,20 +11,23 @@ import "unsafe"
 
 // Linux arm64 numbers of the calls in this file.
 const (
-	sysFSETXATTR    = 7
-	sysFGETXATTR    = 10
-	sysFLISTXATTR   = 13
-	sysREMOVEXATTR  = 14
-	sysLREMOVEXATTR = 15
-	sysFREMOVEXATTR = 16
-	sysEXITGROUP    = 94
-	sysGETITIMER    = 102
-	sysSETITIMER    = 103
-	sysCLOCKGETRES  = 114
-	sysTIMES        = 153
-	sysFADVISE64    = 223
-	sysPREADV2      = 286
-	sysPWRITEV2     = 287
+	sysFSETXATTR      = 7
+	sysFGETXATTR      = 10
+	sysFLISTXATTR     = 13
+	sysREMOVEXATTR    = 14
+	sysLREMOVEXATTR   = 15
+	sysFREMOVEXATTR   = 16
+	sysEXITGROUP      = 94
+	sysGETITIMER      = 102
+	sysSETITIMER      = 103
+	sysCLOCKGETRES    = 114
+	sysTIMES          = 153
+	sysFADVISE64      = 223
+	sysPREADV2        = 286
+	sysPWRITEV2       = 287
+	sysCLOCKNANOSLEEP = 115
+	sysRTSIGPROCMASK  = 135
+	sysSYNCFS         = 267
 )
 
 const (
@@ -82,6 +85,12 @@ func darwinXsysCall(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uintptr,
 		}
 	case sysTIMES:
 		r1, r2, errno = darwinTimes(a1)
+	case sysCLOCKNANOSLEEP:
+		r1, r2, errno = darwinClockNanosleep(a1, a2, a3, a4)
+	case sysSYNCFS:
+		r1, r2, errno = darwinSyncfs(a1)
+	case sysRTSIGPROCMASK:
+		r1, r2, errno = darwinSigprocmask(a1, a2, a3, a4)
 	default:
 		return 0, 0, 0, false
 	}
@@ -152,4 +161,95 @@ func darwinTimes(tms uintptr) (r1, r2, errno uintptr) {
 		tms = uintptr(unsafe.Pointer(&unused))
 	}
 	return darwinCall(darwinFns.Times, tms, 0, 0, 0, 0, 0)
+}
+
+// Linux values of what clock_nanosleep and rt_sigprocmask take.
+const (
+	linuxTimerAbstime   = 1
+	linuxClockRealtime  = 0
+	linuxClockMonotonic = 1
+	appleClockMonotonic = 6
+	linuxSigSetmask     = 2
+	nanosPerSecond      = 1000000000
+)
+
+// darwinTimespec is a timespec. Both systems lay it out alike.
+type darwinTimespec struct {
+	Sec  int64
+	Nsec int64
+}
+
+// darwinClockNanosleep serves clock_nanosleep on the realtime and the
+// monotonic clock. Apple has no such call. A sleep to a point in time
+// reads the clock and sleeps for what is left, and like Linux it writes
+// no remainder.
+//
+//go:nosplit
+func darwinClockNanosleep(clock, flags, request, remain uintptr) (r1, r2, errno uintptr) {
+	if flags&^uintptr(linuxTimerAbstime) != 0 || clock > linuxClockMonotonic || request == 0 {
+		return ^uintptr(0), 0, darwinEINVAL
+	}
+	if flags == 0 {
+		return darwinCallInt(darwinFns.Nanosleep, request, remain)
+	}
+	if clock == linuxClockMonotonic {
+		clock = appleClockMonotonic
+	}
+	var now darwinTimespec
+	if _, _, failure := darwinCallInt(darwinFns.ClockGet, clock, uintptr(unsafe.Pointer(&now))); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	until := (*darwinTimespec)(unsafe.Pointer(request))
+	left := darwinTimespec{Sec: until.Sec - now.Sec, Nsec: until.Nsec - now.Nsec}
+	if left.Nsec < 0 {
+		left.Sec--
+		left.Nsec += nanosPerSecond
+	}
+	if left.Sec < 0 {
+		return 0, 0, 0
+	}
+	return darwinCallInt(darwinFns.Nanosleep, uintptr(unsafe.Pointer(&left)), 0)
+}
+
+// darwinSyncfs serves syncfs with sync: Apple has no call for one file
+// system, and a sync of every one writes this one too.
+//
+//go:nosplit
+func darwinSyncfs(fd uintptr) (r1, r2, errno uintptr) {
+	if _, _, failure := darwinCallVariadic1(darwinFns.Fcntl, fd, fcntlF_GETFD, 0); failure != 0 {
+		return ^uintptr(0), 0, darwinEBADF
+	}
+	return darwinSync()
+}
+
+// darwinSigprocmask serves rt_sigprocmask for the calling thread, over
+// pthread_sigmask. The sets take Linux signal numbers. Apple counts the
+// ways to change a mask from one, and returns the error itself.
+//
+//go:nosplit
+func darwinSigprocmask(how, set, old, size uintptr) (r1, r2, errno uintptr) {
+	if size != linuxSigsetSize || (set != 0 && how > linuxSigSetmask) {
+		return ^uintptr(0), 0, darwinEINVAL
+	}
+	if darwinFns.Sigmask == 0 {
+		return ^uintptr(0), 0, darwinENOSYS
+	}
+	var appleSet, appleOld uint32
+	var setPointer uintptr
+	if set != 0 {
+		appleSet = sigmaskL2A(*(*uint64)(unsafe.Pointer(set)))
+		setPointer = uintptr(unsafe.Pointer(&appleSet))
+	}
+	// With no set the way to change is not read, and Apple still checks it.
+	appleHow := uintptr(1)
+	if set != 0 {
+		appleHow = how + 1
+	}
+	if failure := darwinLibcCall6(darwinFns.Sigmask, appleHow, setPointer, uintptr(unsafe.Pointer(&appleOld)), 0, 0, 0); int32(failure) != 0 {
+		return ^uintptr(0), 0, xlatErrnoDarwin(uintptr(int32(failure)))
+	}
+	if old != 0 {
+		*(*uint64)(unsafe.Pointer(old)) = sigmaskA2L(appleOld)
+	}
+	return 0, 0, 0
 }
