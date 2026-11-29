@@ -135,9 +135,6 @@ func checkRawDatagrams(s *softStep) {
 			s.do("sendmmsg", fmt.Errorf("message %d reports %d bytes, want %d", idx, outgoing[idx].Len, len(text)))
 		}
 	}
-	if !rawReadable(s, "recvmmsg", receiver) {
-		return
-	}
 	var incoming [4]rawMmsghdr
 	var inIov [4]syscall.Iovec
 	var bufs [4][64]byte
@@ -147,20 +144,31 @@ func checkRawDatagrams(s *softStep) {
 		inIov[idx].SetLen(len(bufs[idx]))
 		incoming[idx].Hdr = syscall.Msghdr{Name: (*byte)(unsafe.Pointer(&froms[idx])), Namelen: nameLen, Iov: &inIov[idx], Iovlen: 1}
 	}
-	// One more entry than there are datagrams: MSG_WAITFORONE must stop at the last one.
-	count, err = rawMsg(syscall.SYS_RECVMMSG, receiver, unsafe.Pointer(&incoming[0]), uintptr(len(incoming)), rawMsgWaitForOne)
-	if !s.do("recvmmsg", err) {
-		return
-	}
-	if count != len(texts) {
-		s.do("recvmmsg", fmt.Errorf("read %d messages, want %d", count, len(texts)))
-		return
+	// The vector has one more entry than there are datagrams, so
+	// MSG_WAITFORONE must stop at the last one. A host can hand the
+	// datagrams over one at a time, so a call can return a part of them.
+	for read := 0; read < len(texts); read += count {
+		if !rawReadable(s, "recvmmsg", receiver) {
+			return
+		}
+		count, err = rawMsg(syscall.SYS_RECVMMSG, receiver, unsafe.Pointer(&incoming[read]), uintptr(len(incoming)-read), rawMsgWaitForOne)
+		if !s.do("recvmmsg", err) {
+			return
+		}
+		if count < 1 || count > len(texts)-read {
+			s.do("recvmmsg", fmt.Errorf("read %d messages with %d sent and not read", count, len(texts)-read))
+			return
+		}
 	}
 	for idx, text := range texts {
 		if got := string(bufs[idx][:incoming[idx].Len]); got != text || froms[idx].Family != syscall.AF_INET {
 			s.do("recvmmsg", fmt.Errorf("message %d is %q from family %d, want %q from family %d",
 				idx, got, froms[idx].Family, text, syscall.AF_INET))
 		}
+	}
+	// Nothing is left: a receive that must not wait says so, and does not refuse its flag.
+	if _, err := rawMsg(syscall.SYS_RECVMSG, receiver, unsafe.Pointer(&incoming[0]), syscall.MSG_DONTWAIT, 0); err != syscall.EAGAIN {
+		s.do("recvmsg with MSG_DONTWAIT and no datagram", fmt.Errorf("%v, want EAGAIN", err))
 	}
 }
 

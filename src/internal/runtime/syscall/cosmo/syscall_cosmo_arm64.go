@@ -128,6 +128,9 @@ type DarwinFns struct {
 	Fstatfs  uintptr
 	Sendfile uintptr
 
+	// SysctlName is sysctlbyname. It backs the uname of a Linux caller.
+	SysctlName uintptr
+
 	// Credential, priority and resource-limit layer (proc_cosmo_arm64.go).
 	Chroot       uintptr
 	Setuid       uintptr
@@ -243,6 +246,7 @@ const (
 // Errno values (Linux numbering) produced by the emulation itself.
 const (
 	darwinEIO    = 5
+	darwinENOMEM = 12
 	darwinEFAULT = 14
 	darwinEINVAL = 22
 	darwinENOSYS = 38

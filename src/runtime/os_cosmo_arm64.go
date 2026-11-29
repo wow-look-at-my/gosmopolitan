@@ -250,6 +250,7 @@ var (
 	dlsymNameMadvise     = []byte("madvise\x00")
 	dlsymNameSysctl      = []byte("sysctl\x00")
 	dlsymNameStatfs      = []byte("statfs\x00")
+	dlsymNameSysctlName  = []byte("sysctlbyname\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 
@@ -420,6 +421,7 @@ func osArchInit() {
 		Mlock:       cosmoDlsym(&dlsymNameMlock[0]),
 		Munlock:     cosmoDlsym(&dlsymNameMunlock[0]),
 		Statfs:      cosmoDlsym(&dlsymNameStatfs[0]),
+		SysctlName:  cosmoDlsym(&dlsymNameSysctlName[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 

@@ -41,6 +41,9 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	if inotifyTrap(trap) {
 		return inotifySyscall(trap, a1, a2, a3)
 	}
+	if eventfdTrap(trap) {
+		return eventfdCreate(trap, a1, a2)
+	}
 	var errno uintptr
 	if w := cosmo.Windows(); w != nil {
 		// NT host: route through the runtime's emulation table.
@@ -67,6 +70,18 @@ func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno) {
 			return inotifyFdSyscall(trap, a1, a2, a3)
 		}
 		inotifyForget(int(a1))
+	}
+	if eventfdTrap(trap) {
+		return eventfdCreate(trap, a1, a2)
+	}
+	if eventfdDupTrap(trap, a1, a2) {
+		return eventfdDup(trap, a1, a2, a3, 0, 0, 0)
+	}
+	if eventfdFdTrap(trap, a1) {
+		if trap != SYS_CLOSE {
+			return eventfdFdSyscall(trap, a1, a2, a3)
+		}
+		eventfdForget(int(a1))
 	}
 	if w := cosmo.Windows(); w != nil {
 		// NT host: run the emulation WITHOUT entering syscall state.
@@ -120,6 +135,18 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 			return inotifyFdSyscall(trap, a1, a2, a3)
 		}
 		inotifyForget(int(a1))
+	}
+	if eventfdTrap(trap) {
+		return eventfdCreate(trap, a1, a2)
+	}
+	if eventfdDupTrap(trap, a1, a2) {
+		return eventfdDup(trap, a1, a2, a3, a4, a5, a6)
+	}
+	if eventfdFdTrap(trap, a1) {
+		if trap != SYS_CLOSE {
+			return eventfdFdSyscall(trap, a1, a2, a3)
+		}
+		eventfdForget(int(a1))
 	}
 	if w := cosmo.Windows(); w != nil {
 		// See Syscall for why entersyscall is skipped on NT.

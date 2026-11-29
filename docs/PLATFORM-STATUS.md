@@ -153,6 +153,10 @@ A program that issues the message calls itself gets the Linux contract, as golan
 SYS_SENDMSG  SYS_RECVMSG  SYS_SENDMMSG  SYS_RECVMMSG
 ```
 
+`eventfd` and `eventfd2` are served. The descriptor is one end of a socket pair, and a read or a write of it works on a count this process keeps. A duplicate of the descriptor names the same count. The runtimeprobe `eventfd` check holds it.
+
+`uname` with a Linux `utsname` is served for a caller that issues it through `RawSyscall`, as golang.org/x/sys/unix does. Each field comes from the `sysctl` value Apple's own `uname` reads. The runtimeprobe `rawuname` check compares it with `syscall.Uname`.
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.

@@ -777,3 +777,36 @@ func TestRawFcntlLock(t *testing.T) {
 		t.Fatalf("fcntl(F_SETLK, F_UNLCK) = %v", errno)
 	}
 }
+
+func TestDarwinTidyVersion(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"Darwin Kernel Version 24.1.0", "Darwin Kernel Version 24.1.0"},
+		{"one\ntwo\tthree", "one two three"},
+		{"one line\n", "one line"},
+		{"tabs at the end\t\n", "tabs at the end"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		var field [cosmo.LinuxUtsnameField]byte
+		copy(field[:], c.in)
+		cosmo.DarwinTidyVersion(&field)
+		got := string(field[:])
+		for at, b := range field {
+			if b == 0 {
+				got = string(field[:at])
+				break
+			}
+		}
+		if got != c.want {
+			t.Errorf("DarwinTidyVersion(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	var full [cosmo.LinuxUtsnameField]byte
+	for at := range full {
+		full[at] = 0x27
+	}
+	cosmo.DarwinTidyVersion(&full)
+	if full[0] != 0x27 || full[len(full)-1] != 0x27 {
+		t.Error("DarwinTidyVersion changed a field with no end")
+	}
+}

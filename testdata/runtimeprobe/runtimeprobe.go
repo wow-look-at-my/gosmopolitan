@@ -144,6 +144,8 @@ func main() {
 	timed("filecalls", checkFileCalls)
 	timed("xsysraw", checkXsysRaw)
 	timed("rawmsg", checkRawMsg)
+	timed("eventfd", checkEventfd)
+	timed("rawuname", checkRawUname)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)
