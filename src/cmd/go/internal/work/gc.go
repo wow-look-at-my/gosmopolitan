@@ -299,7 +299,7 @@ func (a *Action) trimpath() string {
 	rewrite := ""
 
 	rewriteDir := a.Package.Dir
-	if cfg.BuildTrimpath || trimsModuleCachePath(a.Package) || trimsModuleDirPath(a.Package) {
+	if (cfg.BuildTrimpath && !compilesFromGoroot(a.Package)) || trimsModuleCachePath(a.Package) || trimsModuleDirPath(a.Package) {
 		rewriteDir = trimmedSourceDir(a.Package)
 		rewrite += a.Package.Dir + "=>" + rewriteDir + ";"
 	}

@@ -41,9 +41,9 @@ One release holds many artifacts, keyed `{os}/{arch}`, so `os=`/`arch=` select b
 
 Every release reports the committed VERSION, `go1.27.0-cosmo`. The tarball is named for it. The buildhost version is what tells releases apart. `?v=N` selects it, and the publish jobs never write it into the tree.
 
-Nothing needs a string of the per-release Go version. A fork tool prints its own `buildID=` under `-V=full`. So cmd/go keys the build cache on the tool's content, not on the version it claims. A toolchain built from another source gets another tool ID, whatever its VERSION says. One built from the same source is the same toolchain.
+Nothing needs a string of the per-release Go version. A fork tool prints its own `buildID=` under `-V=full`. So cmd/go keys the build cache on the tool's source, not on the version it claims. A toolchain built from another source gets another tool ID, whatever its VERSION says. One built from the same source is the same toolchain, on every host.
 
-Local source builds keep the static version and need no stamp: tool IDs are content-derived (see CLAUDE.md's Fork Gotchas). A hand-rebuilt toolchain self-invalidates stale.
+Local source builds keep the static version and need no stamp: a tool ID names the tool's source (see CLAUDE.md's Fork Gotchas). A hand-rebuilt toolchain self-invalidates stale.
 
 ## Consumer gotchas
 

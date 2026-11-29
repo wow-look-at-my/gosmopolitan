@@ -427,18 +427,20 @@ func (b *Builder) buildActionID(a *Action) cache.ActionID {
 
 	// Include information about the origin of the package that
 	// may be embedded in the debug info for the object file.
-	fmt.Fprint(h, packageOriginKey(p, cfg.BuildTrimpath || trimsModuleCachePath(p) || trimsModuleDirPath(p), b.WorkDir))
+	fmt.Fprint(h, packageOriginKey(p, (cfg.BuildTrimpath && !compilesFromGoroot(p)) || trimsModuleCachePath(p) || trimsModuleDirPath(p), b.WorkDir))
 
 	if p.Module != nil {
 		fmt.Fprintf(h, "go %s\n", p.Module.GoVersion)
 	}
 	fmt.Fprintf(h, "goos %s goarch %s\n", cfg.Goos, cfg.Goarch)
+	fmt.Fprint(h, b.darwinCallsKey())
 	fmt.Fprintf(h, "import %q\n", p.ImportPath)
 	fmt.Fprintf(h, "omitdebug %v standard %v local %v prefix %q\n", p.Internal.OmitDebug, p.Standard, p.Internal.Local, p.Internal.LocalPrefix)
 	// A package in a module directory compiles the same with the flag and
 	// without it, and takes the key the flag gives it. A build with -trimpath
-	// and a test without it then share its object too.
-	if (cfg.BuildTrimpath || trimsModuleDirPath(p)) && !compilesFromModuleCache(p) {
+	// and a test without it then share its object too. A GOROOT package
+	// compiles the same both ways as well, and takes the key without the flag.
+	if (cfg.BuildTrimpath || trimsModuleDirPath(p)) && !compilesFromModuleCache(p) && !compilesFromGoroot(p) {
 		fmt.Fprintln(h, "trimpath")
 	}
 	if p.Internal.ForceLibrary {

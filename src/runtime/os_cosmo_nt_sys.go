@@ -1697,6 +1697,8 @@ func ntEmitDirent(buf unsafe.Pointer, out, count uintptr, de ntDirEnt) (uintptr,
 func ntBootInit() {
 	// Signals/VEH first (chunk D1): error dialogs off, the vectored exception machinery registered.
 	ntInitSignals()
+	// No goroutine stack exists yet. Never below the static reserve.
+	setStackSystem(max(ntExceptionStackReserve(), stackSystemStatic))
 
 	if ntProcessPrngFn != 0 && len(startupRand) >= 16 {
 		ntcall(ntProcessPrngFn, uintptr(unsafe.Pointer(&startupRand[0])), uintptr(len(startupRand)), 0, 0, 0, 0)

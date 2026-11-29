@@ -12,8 +12,8 @@ import (
 
 // toolGraph links a main package that imports cmd/compile. cmd/compile
 // imports cmd/compile/internal/ssa and the embedded standard package runtime.
-// The result is the link action.
-// IDs of those packages. The packages carry no Deps, as under go build.
+// The result is the link action. The packages name no directory, so the
+// archive of each stands for its source. toolids_source_test.go has a tree.
 func toolGraph(mainID, ssaID, runtimeID string) *Action {
 	pkg := func(path string, goroot bool) *load.Package {
 		p := &load.Package{}

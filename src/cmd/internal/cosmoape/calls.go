@@ -1,16 +1,14 @@
 // Copyright The Go Authors. All rights reserved. Use of this source code is
 // governed by a BSD-style license that can be found in the LICENSE file.
 
-// calls.go holds the Linux calls that a macOS host does not answer, and the name of the symbol that marks one.
+// calls.go holds the Linux calls that a macOS host does not answer. It declares the table and nothing else: no tool ID reads this file.
 
 package cosmoape
 
-// DarwinUnansweredPrefix starts the name of the symbol that marks a Linux call with no answer on a macOS host.
-const DarwinUnansweredPrefix = "go:cosmo.darwin.unanswered."
-
 // DarwinUnanswered names each call of the Linux arm64 table that a macOS
 // host answers ENOSYS to, by its number. A test holds it equal to
-// internal/runtime/syscall/cosmo/testdata/darwin-unanswered.txt.
+// internal/runtime/syscall/cosmo/testdata/darwin-unanswered.txt. The go
+// command keys each cosmo/arm64 compile on DarwinUnansweredID.
 var DarwinUnanswered = map[int64]string{
 	0:   "io_setup",
 	1:   "io_destroy",

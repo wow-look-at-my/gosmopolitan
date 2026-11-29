@@ -295,7 +295,7 @@ func check() {
 
 	testAtomic64()
 
-	if fixedStack != round2(fixedStack) {
+	if fixedStack != uint32(round2(int32(fixedStack))) {
 		throw("FixedStack is not power-of-2")
 	}
 }

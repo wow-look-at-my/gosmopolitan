@@ -50,23 +50,27 @@ type Hash struct {
 //
 // A published build of this fork stamps its version with the CI run, as
 // go1.27.0-cosmo.r<run>, and the salt leaves that stamp out. With it, every
-// publish started with an empty shared cache. A build from source carries no
-// stamp, so it already shares this salt across commits. The compiler and
-// linker IDs come from their content, so a changed tool still gets new keys.
+// publish started with an empty shared cache. A build from source shares this
+// salt across commits and with every published build. The compiler and linker
+// IDs come from their source, so a changed tool still gets new keys.
 var hashSalt = []byte(stripPublishStamp(stripExperiment(runtime.Version())))
 
-// stripPublishStamp removes a trailing ".r<run>" from the version.
+// stripPublishStamp removes every trailing ".r<run>" from the version. The
+// VERSION file of the tree can end in one, and a publish adds one more. A
+// build from source and a published build of that source then share a salt.
 func stripPublishStamp(version string) string {
-	dot := strings.LastIndex(version, ".r")
-	if dot < 0 || dot+2 == len(version) {
-		return version
-	}
-	for _, digit := range version[dot+2:] {
-		if digit < '0' || digit > '9' {
+	for {
+		dot := strings.LastIndex(version, ".r")
+		if dot < 0 || dot+2 == len(version) {
 			return version
 		}
+		for _, digit := range version[dot+2:] {
+			if digit < '0' || digit > '9' {
+				return version
+			}
+		}
+		version = version[:dot]
 	}
-	return version[:dot]
 }
 
 // stripExperiment strips any GOEXPERIMENT configuration from the Go

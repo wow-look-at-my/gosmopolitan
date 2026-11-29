@@ -4,8 +4,8 @@ runs:
   using: composite
   steps:
 
-    - name: Assert tool IDs are content-derived (cross-build cache poisoning guard)
-      # see CLAUDE.md "Fork Gotchas" -- "Tool build IDs are content-derived"
+    - name: Assert the compiler reports a tool ID (cross-build cache poisoning guard)
+      # see AGENTS.md "Fork Gotchas" -- "A tool ID names the tool's source"
       shell: bash
       run: |
         out="$(./bin/go tool compile -V=full)"
@@ -13,8 +13,8 @@ runs:
         # Two runs over the same source must build the same bytes, or every test that reads bin/go misses.
         sha256sum bin/go* 2>/dev/null || shasum -a 256 bin/go*
         case "$out" in
-          *" buildID="?*) echo "OK: tool ID is content-derived" ;;
-          *) echo "FAIL: compile -V=full lacks a content-derived buildID field; two different fork builds would share tool IDs and poison warm build caches (see cmd/go/internal/work parseToolID)"; exit 1 ;;
+          *" buildID="?*) echo "OK: the compiler reports a tool ID" ;;
+          *) echo "FAIL: compile -V=full has no ID in its buildID field; two different fork builds would share tool IDs and poison warm build caches (see cmd/go/internal/work parseToolID)"; exit 1 ;;
         esac
 
     - name: Test shebang support - script execution
