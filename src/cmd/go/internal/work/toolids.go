@@ -146,6 +146,11 @@ func toolPackageSource(act *Action) (block string, next []string) {
 	return text.String(), next
 }
 
+// keyedSources names, by package, a source file that no tool ID reads.
+var keyedSources = map[string]string{
+	"cmd/internal/cosmoape": "calls.go",
+}
+
 // sourceFile is one hashed source file of a package.
 type sourceFile struct {
 	name string
@@ -174,6 +179,9 @@ func independentSources(pkg *load.Package) (files []sourceFile, imported []strin
 		}
 		ext := filepath.Ext(name)
 		if ext != ".go" && ext != ".s" && ext != ".h" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		if keyedSources[pkg.ImportPath] == name {
 			continue
 		}
 		content, err := fsys.ReadFile(filepath.Join(pkg.Dir, name))

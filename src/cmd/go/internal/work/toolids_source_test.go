@@ -150,6 +150,46 @@ func TestToolIDReadsAVendoredImport(t *testing.T) {
 	}
 }
 
+// The table of calls is data the compile keys carry, so no tool ID reads its
+// file. Every other file of that package is in the ID.
+func TestToolIDLeavesOutAKeyedSourceFile(t *testing.T) {
+	const pkgPath = "cmd/internal/cosmoape"
+	if keyedSources[pkgPath] != "calls.go" {
+		t.Fatalf("keyedSources[%q] = %q, and this test edits calls.go", pkgPath, keyedSources[pkgPath])
+	}
+	withTable := func(table, mark string) string {
+		root := writeSourceTree(t, map[string]string{
+			"cmd/compile/main.go": "package main\n\nimport \"cmd/internal/cosmoape\"\n\nfunc main() { _ = cosmoape.Mark }\n",
+		})
+		dir := filepath.Join(root, filepath.FromSlash(pkgPath))
+		if err := os.MkdirAll(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{"calls.go": table, "callmark.go": mark} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		graph := sourceGraph(root, "compiler1")
+		compile := graph.Deps[0].Deps[0]
+		cosmoape := &Action{Mode: "build", Package: &load.Package{}, buildID: "action/compiler1"}
+		cosmoape.Package.ImportPath = pkgPath
+		cosmoape.Package.Goroot = true
+		cosmoape.Package.Dir = dir
+		compile.Deps = append(compile.Deps, cosmoape)
+		return linkedToolIDs(graph)
+	}
+	const table = "package cosmoape\n\nvar Calls = map[int64]string{1: \"one\"}\n"
+	const mark = "package cosmoape\n\nconst Mark = \"mark.\"\n"
+	first := withTable(table, mark)
+	if moved := withTable("package cosmoape\n\nvar Calls = map[int64]string{}\n", mark); moved != first {
+		t.Errorf("the table changed and the tool ID moved: %q became %q", first, moved)
+	}
+	if moved := withTable(table, "package cosmoape\n\nconst Mark = \"other.\"\n"); moved == first {
+		t.Errorf("another file of the package changed and the tool ID stayed %q", first)
+	}
+}
+
 // A file that stops naming a platform enters the ID, and so does the package
 // it imports.
 func TestToolIDReadsAFileOnceNoPlatformConstrainsIt(t *testing.T) {

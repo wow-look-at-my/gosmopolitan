@@ -787,8 +787,8 @@ func (b *Builder) useCache(a *Action, actionHash cache.ActionID, target string, 
 					// If it doesn't work, it doesn't work: reusing the cached binary is more
 					// important than reprinting diagnostic information.
 					if printOutput {
-						showStdout(b, c, a, compileOutputKey)      // compile output
-						showStdout(b, c, a, linkOutputKey) // link output
+						showStdout(b, c, a, compileOutputKey) // compile output
+						showStdout(b, c, a, linkOutputKey)    // link output
 					}
 
 					// Poison a.Target to catch uses later in the build.
@@ -820,8 +820,8 @@ func (b *Builder) useCache(a *Action, actionHash cache.ActionID, target string, 
 		// If it doesn't work, it doesn't work: reusing the test result is more
 		// important than reprinting diagnostic information.
 		if printOutput {
-			showStdout(b, c, a.Deps[0], compileOutputKey)      // compile output
-			showStdout(b, c, a.Deps[0], linkOutputKey) // link output
+			showStdout(b, c, a.Deps[0], compileOutputKey) // compile output
+			showStdout(b, c, a.Deps[0], linkOutputKey)    // link output
 		}
 
 		// Poison a.Target to catch uses later in the build.

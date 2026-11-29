@@ -116,6 +116,14 @@ Go builds are reproducible across hosts: the compiler writes the same object whe
 
 A package with no directory to read gives the content ID of its archive. Code: `cmd/go/internal/work/toolids.go`, and `PlatformConstrained` in `cmd/go/internal/imports`.
 
+The ID reads the source files that `cmd/dist` generates too, such as `cmd/internal/objabi/zbootstrap.go`. A tree that another program prepares must hold each of them with the bytes `cmd/dist` writes. A tree without one names another compiler.
+
+### The table of calls is in the compile key, not in the ID
+
+`cmd/internal/cosmoape/calls.go` lists the Linux calls that a macOS host does not answer. The compiler reads that table for a cosmo/arm64 compile and for no other target. Each change to the macOS emulation edits the table. With the table in the ID, each such change compiled every package of every target again.
+
+No tool ID reads `calls.go` (`keyedSources` in `toolids.go`). The key of each cosmo/arm64 compile carries the ID of the table instead (`darwinCallsKey` in `cosmocalls.go`). A change to the table then moves the cosmo/arm64 keys and leaves every other target in the cache. `calls.go` declares the table and nothing else, and `TestCallsFileDeclaresTheTableAlone` holds it to that.
+
 ## One salt for every build of a version
 
 Each key starts with a salt: the version of the go command, with every trailing `.r<run>` taken off. The VERSION file of the tree can end in such a stamp, and a publish adds one more. A build from source and a published build of that source then hash under one salt. Code: `stripPublishStamp` in `cmd/go/internal/cache/actionhash.go`.
