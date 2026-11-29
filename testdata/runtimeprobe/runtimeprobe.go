@@ -54,6 +54,10 @@ func main() {
 		// Child mode for checkWaitSig: die by SIGUSR1.
 		raiseFatalChild()
 		return
+	case xsysRawMarker:
+		// Child mode for checkXsysRaw: ask the host through the assembly of golang.org/x/sys/unix.
+		xsysRawChild()
+		return
 	case ttySessionMarker:
 		// Child mode for checkLinuxCalls: report the session of the terminal on standard input.
 		ttySessionChild()
@@ -138,6 +142,7 @@ func main() {
 	timed("ttyctl", checkTtyControl)
 	timed("linuxcalls", checkLinuxCalls)
 	timed("filecalls", checkFileCalls)
+	timed("xsysraw", checkXsysRaw)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)
