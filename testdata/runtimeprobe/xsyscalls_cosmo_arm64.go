@@ -29,4 +29,12 @@ const (
 	xsysSyncfs         = 267
 	xsysCopyFileRange  = 285
 	xsysCloseRange     = 436
+
+	xsysClockSettime = 112
+	xsysSethostname  = 161
+	xsysSettimeofday = 170
+	xsysShmget       = 194
+	xsysShmctl       = 195
+	xsysShmat        = 196
+	xsysShmdt        = 197
 )

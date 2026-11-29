@@ -172,6 +172,12 @@ A Mac has no one equal of the calls below, and each is built from what it has. `
 clock_nanosleep  syncfs  rt_sigprocmask  copy_file_range  close_range
 ```
 
+System V shared memory goes to Apple's own calls, and so do the calls that set the name and the time of the host. The same check holds them. It asks for nothing only root may do.
+
+```
+shmget  shmat  shmdt  shmctl  sethostname  setdomainname  settimeofday  clock_settime
+```
+
 A host fact stays visible through the emulation. macOS answers ENOTTY to `TIOCSWINSZ` and to the termios requests on a pty master until a process opens its slave. Linux takes them at once.
 
 Process control followed (os_cosmo_nt_ctrl.go). sched_setaffinity and sched_getaffinity go over SetProcessAffinityMask and GetProcessAffinityMask. getpriority and setpriority go over GetPriorityClass and SetPriorityClass. The nice-to-class mapping is cosmo libc's (libc/proc/setpriority-nt.c). The SIGSTOP/SIGCONT pair goes over ntdll's NtSuspendProcess and NtResumeProcess. A stop signal stops a process here instead of ending it. Each call reaches a pid that names a process this runtime started.

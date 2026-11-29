@@ -28,6 +28,14 @@ const (
 	sysCLOCKNANOSLEEP = 115
 	sysRTSIGPROCMASK  = 135
 	sysSYNCFS         = 267
+	sysCLOCKSETTIME   = 112
+	sysSETHOSTNAME    = 161
+	sysSETDOMAINNAME  = 162
+	sysSETTIMEOFDAY   = 170
+	sysSHMGET         = 194
+	sysSHMCTL         = 195
+	sysSHMAT          = 196
+	sysSHMDT          = 197
 )
 
 const (
@@ -91,6 +99,43 @@ func darwinXsysCall(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uintptr,
 		r1, r2, errno = darwinSyncfs(a1)
 	case sysRTSIGPROCMASK:
 		r1, r2, errno = darwinSigprocmask(a1, a2, a3, a4)
+	case sysSHMGET:
+		// The low bits are the mode, and IPC_CREAT and IPC_EXCL have one value on both systems.
+		if a3&^uintptr(shmModeAndCreate) != 0 {
+			return ^uintptr(0), 0, darwinEINVAL, true
+		}
+		r1, r2, errno = darwinCallInt3(darwinFns.Shmget, a1, a2, a3)
+	case sysSHMAT:
+		if a3&^uintptr(shmReadOnly|shmRound) != 0 {
+			return ^uintptr(0), 0, darwinEINVAL, true
+		}
+		r1, r2, errno = darwinCall(darwinFns.Shmat, a1, a2, a3, 0, 0, 0)
+	case sysSHMDT:
+		r1, r2, errno = darwinCallInt3(darwinFns.Shmdt, a1, 0, 0)
+	case sysSHMCTL:
+		// A stat or a set moves a struct that differs between the systems.
+		if a2 != ipcRemove {
+			return ^uintptr(0), 0, darwinEINVAL, true
+		}
+		r1, r2, errno = darwinCallInt3(darwinFns.Shmctl, a1, a2, 0)
+	case sysSETHOSTNAME:
+		r1, r2, errno = darwinCallInt3(darwinFns.Sethostname, a1, a2, 0)
+	case sysSETDOMAINNAME:
+		r1, r2, errno = darwinCallInt3(darwinFns.Setdomain, a1, a2, 0)
+	case sysSETTIMEOFDAY:
+		// Linux alone still takes a time zone here. A call with a zone and no time has no equal, and one with neither sets nothing.
+		switch {
+		case a1 != 0:
+			r1, r2, errno = darwinCallInt3(darwinFns.Settime, a1, 0, 0)
+		case a2 != 0:
+			return ^uintptr(0), 0, darwinEINVAL, true
+		}
+	case sysCLOCKSETTIME:
+		// The realtime clock is the one a program can set.
+		if a1 != linuxClockRealtime {
+			return ^uintptr(0), 0, darwinEINVAL, true
+		}
+		r1, r2, errno = darwinCallInt3(darwinFns.ClockSet, a1, a2, 0)
 	default:
 		return 0, 0, 0, false
 	}
@@ -252,4 +297,26 @@ func darwinSigprocmask(how, set, old, size uintptr) (r1, r2, errno uintptr) {
 		*(*uint64)(unsafe.Pointer(old)) = sigmaskA2L(appleOld)
 	}
 	return 0, 0, 0
+}
+
+// What the shared memory calls take. Both systems give these one value.
+const (
+	shmModeAndCreate = 0o3777
+	shmReadOnly      = 0o10000
+	shmRound         = 0o20000
+	ipcRemove        = 0
+)
+
+// darwinCallInt3 calls a libc function of up to three arguments that returns a C int.
+//
+//go:nosplit
+func darwinCallInt3(fn, a1, a2, a3 uintptr) (r1, r2, errno uintptr) {
+	if fn == 0 {
+		return ^uintptr(0), 0, darwinENOSYS
+	}
+	result := int32(darwinLibcCall6(fn, a1, a2, a3, 0, 0, 0))
+	if result == -1 {
+		return ^uintptr(0), 0, darwinErrno()
+	}
+	return uintptr(result), 0, 0
 }

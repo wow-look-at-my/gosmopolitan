@@ -264,6 +264,14 @@ var (
 	dlsymNameNanosleep   = []byte("nanosleep\x00")
 	dlsymNameClockGet    = []byte("clock_gettime\x00")
 	dlsymNameSigmask     = []byte("pthread_sigmask\x00")
+	dlsymNameShmget      = []byte("shmget\x00")
+	dlsymNameShmat       = []byte("shmat\x00")
+	dlsymNameShmdt       = []byte("shmdt\x00")
+	dlsymNameShmctl      = []byte("shmctl\x00")
+	dlsymNameSethostname = []byte("sethostname\x00")
+	dlsymNameSetdomain   = []byte("setdomainname\x00")
+	dlsymNameSettime     = []byte("settimeofday\x00")
+	dlsymNameClockSet    = []byte("clock_settime\x00")
 	dlsymNameFstatfs     = []byte("fstatfs\x00")
 	dlsymNameSendfile    = []byte("sendfile\x00")
 
@@ -449,6 +457,14 @@ func osArchInit() {
 		Nanosleep:   cosmoDlsym(&dlsymNameNanosleep[0]),
 		ClockGet:    cosmoDlsym(&dlsymNameClockGet[0]),
 		Sigmask:     cosmoDlsym(&dlsymNameSigmask[0]),
+		Shmget:      cosmoDlsym(&dlsymNameShmget[0]),
+		Shmat:       cosmoDlsym(&dlsymNameShmat[0]),
+		Shmdt:       cosmoDlsym(&dlsymNameShmdt[0]),
+		Shmctl:      cosmoDlsym(&dlsymNameShmctl[0]),
+		Sethostname: cosmoDlsym(&dlsymNameSethostname[0]),
+		Setdomain:   cosmoDlsym(&dlsymNameSetdomain[0]),
+		Settime:     cosmoDlsym(&dlsymNameSettime[0]),
+		ClockSet:    cosmoDlsym(&dlsymNameClockSet[0]),
 		Fstatfs:     cosmoDlsym(&dlsymNameFstatfs[0]),
 		Sendfile:    cosmoDlsym(&dlsymNameSendfile[0]),
 
