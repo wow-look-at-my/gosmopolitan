@@ -22,3 +22,19 @@ for tool in compile link asm; do
 		exit 1
 	fi
 done
+
+# One ID for go commands is safe only when both compile the same archive. Neither go command is
+# built for this target. Each has its own cache and no shared store, so neither reads what the
+# other wrote.
+archives() {
+	env -u CI -u GO_BUILDCACHE_CONFIG -u GO_BUILDCACHE_BROKER GOROOT="$root" GOFLAGS= GOCACHE="$work/cache-$1" GOOS=windows GOARCH=amd64 \
+		"${@:2}" list -export -deps -f '{{.ImportPath}} {{.BuildID}}' text/template regexp testing
+}
+archives here go >"$work/here.txt"
+archives there /bin/sh "$work/go.com" >"$work/there.txt"
+if ! diff "$work/here.txt" "$work/there.txt" >"$work/archives.diff"; then
+	echo "the two go commands report one compiler ID and compile different archives for windows/amd64" >&2
+	cat "$work/archives.diff" >&2
+	exit 1
+fi
+echo "archives: $(wc -l <"$work/here.txt") packages are the same from each go command"
