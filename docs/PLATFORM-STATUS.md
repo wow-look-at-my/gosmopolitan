@@ -52,7 +52,9 @@ NT dispatches an exception on the stack of the goroutine that faulted. The frame
 
 Upstream tracks this as golang/go issue 81238. The code here is the change proposed there. `TestExceptionStackReserve` in `runtime` checks the reserve against the host.
 
-One fault on the NT leg has no proven cause. A frame that ran below its stack is the likely one. A `*testState` pointer read back as `0x1000000000000000` inside `testing.(*T).Parallel`. The fault address came through as `0xffffffffffffffff`. It landed right after TestStackGrowthCallback. That makes the repacked pclntab a candidate, because stack copying reads the funcdata that format moved. It appeared one time and has not repeated.
+One fault on the NT leg has no proven cause. A frame that ran below its stack is the likely one. A `*testState` pointer read back as `0x1000000000000000` inside `testing.(*T).Parallel`. The fault address came through as `0xffffffffffffffff`. It landed right after TestStackGrowthCallback. That makes the repacked pclntab a candidate, because stack copying reads the funcdata that format moved.
+
+It appeared one time and has not repeated.
 
 A stdlib test branches on `runtime.GOOS`. On cosmo that is a readonly var naming the HOST. An NT runner therefore takes the windows expectations. The package under it compiled `path_unix.go`, whose tag is `unix || (js && wasm) || wasip1`, and cosmo is a unix. The test asks a unix build for windows behavior.
 
