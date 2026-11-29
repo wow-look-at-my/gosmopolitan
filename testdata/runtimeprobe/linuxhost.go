@@ -484,6 +484,83 @@ func checkMappedFile(s *softStep) {
 	}
 }
 
+// checkFileCalls makes the file and memory calls a storage program written
+// for Linux makes: fallocate, pwritev, preadv and mincore.
+func checkFileCalls() {
+	s := &softStep{name: "filecalls", soft: cosmoHostOS() == "windows"}
+	file, err := os.CreateTemp("", "rp-filecalls")
+	if !s.do("create a file", err) {
+		s.finish("")
+		return
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	fd := uintptr(file.Fd())
+
+	const chunk = 1 << 20
+	fileSize := func(what string) int64 {
+		var stat syscall.Stat_t
+		if !s.do("fstat after "+what, syscall.Fstat(int(fd), &stat)) {
+			return -1
+		}
+		return stat.Size
+	}
+	if _, _, errno := syscall.Syscall6(syscall.SYS_FALLOCATE, fd, 0, 0, chunk, 0, 0); errno != 0 {
+		s.do("fallocate", errno)
+	} else if size := fileSize("fallocate"); size != chunk {
+		s.do("fallocate", fmt.Errorf("the file is %d bytes long, want %d", size, chunk))
+	}
+	// FALLOC_FL_KEEP_SIZE reserves the space and leaves the length.
+	if _, _, errno := syscall.Syscall6(syscall.SYS_FALLOCATE, fd, 1, 0, 2*chunk, 0, 0); errno != 0 {
+		s.do("fallocate that keeps the size", errno)
+	} else if size := fileSize("fallocate that keeps the size"); size != chunk {
+		s.do("fallocate that keeps the size", fmt.Errorf("the file is %d bytes long, want %d", size, chunk))
+	}
+	if _, _, errno := syscall.Syscall6(syscall.SYS_FALLOCATE, fd, 0, 0, 0, 0, 0); errno != syscall.EINVAL {
+		s.do("fallocate of no bytes", fmt.Errorf("got %v, want EINVAL", errno))
+	}
+
+	// Buffers go out in one pwritev at an offset and come back in one preadv.
+	const offset = 4096
+	first, second := []byte("vectored-"), []byte("write")
+	out := []syscall.Iovec{{Base: &first[0]}, {Base: &second[0]}}
+	out[0].SetLen(len(first))
+	out[1].SetLen(len(second))
+	total := len(first) + len(second)
+	wrote, _, errno := syscall.Syscall6(syscall.SYS_PWRITEV, fd, uintptr(unsafe.Pointer(&out[0])), 2, offset, 0, 0)
+	if errno != 0 {
+		s.do("pwritev", errno)
+	} else if int(wrote) != total {
+		s.do("pwritev", fmt.Errorf("wrote %d bytes, want %d", int(wrote), total))
+	}
+	head, tail := make([]byte, 4), make([]byte, total-4)
+	in := []syscall.Iovec{{Base: &head[0]}, {Base: &tail[0]}}
+	in[0].SetLen(len(head))
+	in[1].SetLen(len(tail))
+	read, _, errno := syscall.Syscall6(syscall.SYS_PREADV, fd, uintptr(unsafe.Pointer(&in[0])), 2, offset, 0, 0)
+	if errno != 0 {
+		s.do("preadv", errno)
+	} else if got := string(head) + string(tail); int(read) != total || got != "vectored-write" {
+		s.do("preadv", fmt.Errorf("read %d bytes %q, want %q", int(read), got, "vectored-write"))
+	}
+
+	// A page this process has written is in memory.
+	page := os.Getpagesize()
+	mapped, err := syscall.Mmap(-1, 0, page, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
+	if s.do("mmap", err) {
+		mapped[0] = 1
+		var resident [1]byte
+		if _, _, errno := syscall.Syscall(syscall.SYS_MINCORE, uintptr(unsafe.Pointer(&mapped[0])), uintptr(page),
+			uintptr(unsafe.Pointer(&resident[0]))); errno != 0 {
+			s.do("mincore", errno)
+		} else if resident[0]&1 == 0 {
+			s.do("mincore", fmt.Errorf("a page that was just written is reported as not in memory"))
+		}
+		syscall.Munmap(mapped)
+	}
+	s.finish("fallocate, pwritev, preadv and mincore answer as they do on Linux")
+}
+
 // procFields reads a /proc file and splits it into fields.
 func procFields(s *softStep, path string) []string {
 	data, err := os.ReadFile(path)

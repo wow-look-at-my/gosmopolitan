@@ -241,6 +241,8 @@ var (
 	dlsymNameTcflow      = []byte("tcflow\x00")
 	dlsymNameTcgetsid    = []byte("tcgetsid\x00")
 	dlsymNameGetsid      = []byte("getsid\x00")
+	dlsymNamePreadv      = []byte("preadv\x00")
+	dlsymNamePwritev     = []byte("pwritev\x00")
 	dlsymNameMsync       = []byte("msync\x00")
 	dlsymNameMlock       = []byte("mlock\x00")
 	dlsymNameMunlock     = []byte("munlock\x00")
@@ -411,6 +413,9 @@ func osArchInit() {
 		Tcflow:      cosmoDlsym(&dlsymNameTcflow[0]),
 		Tcgetsid:    cosmoDlsym(&dlsymNameTcgetsid[0]),
 		Getsid:      cosmoDlsym(&dlsymNameGetsid[0]),
+		Preadv:      cosmoDlsym(&dlsymNamePreadv[0]),
+		Pwritev:     cosmoDlsym(&dlsymNamePwritev[0]),
+		Mincore:     cosmoDlsym(&dlsymNameMincore[0]),
 		Msync:       cosmoDlsym(&dlsymNameMsync[0]),
 		Mlock:       cosmoDlsym(&dlsymNameMlock[0]),
 		Munlock:     cosmoDlsym(&dlsymNameMunlock[0]),

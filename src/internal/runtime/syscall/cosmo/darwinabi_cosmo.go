@@ -375,6 +375,59 @@ func DarwinQueueSelector(linux uintptr) (uintptr, bool) {
 	return linux + 1, true
 }
 
+// fallocate on a macOS host. Apple preallocates past the end of a file with
+// fcntl and has no call that fills a hole.
+const (
+	linuxFALLOC_FL_KEEP_SIZE = 0x1
+
+	appleF_PREALLOCATE    = 0x2a
+	appleF_ALLOCATECONTIG = 0x2
+	appleF_ALLOCATEALL    = 0x4
+	appleF_PEOFPOSMODE    = 0x3
+
+	fallocEINVAL     = 22
+	fallocEFBIG      = 27
+	fallocEOPNOTSUPP = 95
+)
+
+// appleFstore is the argument of Apple's F_PREALLOCATE.
+type appleFstore struct {
+	Flags      uint32
+	Posmode    int32
+	Offset     int64
+	Length     int64
+	Bytesalloc int64
+}
+
+// DarwinFallocatePlan decides what a Linux fallocate asks of a macOS host.
+// grow is the count of bytes to allocate past the end of the file, and
+// resize reports whether the file then takes the new length. size and
+// blocks are the file's own, blocks in units of many bytes.
+//
+// A mode other than zero and FALLOC_FL_KEEP_SIZE is refused. So is a range
+// inside a file that has a hole, because nothing here can fill the hole.
+//
+//go:nosplit
+func DarwinFallocatePlan(mode, offset, length, size, blocks int64) (grow int64, resize bool, errno uintptr) {
+	if offset < 0 || length <= 0 {
+		return 0, false, fallocEINVAL
+	}
+	if mode != 0 && mode != linuxFALLOC_FL_KEEP_SIZE {
+		return 0, false, fallocEOPNOTSUPP
+	}
+	end := offset + length
+	if end < 0 {
+		return 0, false, fallocEFBIG
+	}
+	if offset < size && blocks*512 < size {
+		return 0, false, fallocEOPNOTSUPP
+	}
+	if end <= size {
+		return 0, false, 0
+	}
+	return end - size, mode == 0, 0
+}
+
 // msync flags. MS_ASYNC and MS_INVALIDATE have one value on both systems.
 const (
 	linuxMS_ASYNC      = 0x1

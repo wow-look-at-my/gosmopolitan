@@ -118,6 +118,9 @@ type DarwinFns struct {
 	// Tcgetsid backs TIOCGSID.
 	Tcgetsid uintptr
 	Getsid   uintptr
+	Preadv   uintptr
+	Pwritev  uintptr
+	Mincore  uintptr
 	Msync    uintptr
 	Mlock    uintptr
 	Munlock  uintptr
@@ -214,6 +217,10 @@ const (
 	sysSETUID       = 146
 	sysGETPGID      = 155
 	sysGETSID       = 156
+	sysFALLOCATE    = 47
+	sysPREADV       = 69
+	sysPWRITEV      = 70
+	sysMINCORE      = 232
 	sysMSYNC        = 227
 	sysMLOCK        = 228
 	sysMUNLOCK      = 229
@@ -574,6 +581,15 @@ func syscall6SlowDarwin(num, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2, errno uint
 		return darwinCall(darwinFns.Getpgid, a1, 0, 0, 0, 0, 0)
 	case sysGETSID:
 		return darwinCall(darwinFns.Getsid, a1, 0, 0, 0, 0, 0)
+	case sysFALLOCATE:
+		return darwinFallocate(a1, a2, a3, a4)
+	case sysPREADV:
+		// The fourth argument is the whole offset on a 64-bit Linux.
+		return darwinCall(darwinFns.Preadv, a1, a2, a3, a4, 0, 0)
+	case sysPWRITEV:
+		return darwinCall(darwinFns.Pwritev, a1, a2, a3, a4, 0, 0)
+	case sysMINCORE:
+		return darwinCall(darwinFns.Mincore, a1, a2, a3, 0, 0, 0)
 	case sysMLOCK:
 		return darwinCall(darwinFns.Mlock, a1, a2, 0, 0, 0, 0)
 	case sysMUNLOCK:

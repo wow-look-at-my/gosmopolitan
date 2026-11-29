@@ -282,6 +282,34 @@ func TestDarwinMsyncFlags(t *testing.T) {
 	}
 }
 
+func TestDarwinFallocatePlan(t *testing.T) {
+	const page = 4096
+	for _, tc := range []struct {
+		name                               string
+		mode, offset, length, size, blocks int64
+		grow                               int64
+		resize                             bool
+		errno                              uintptr
+	}{
+		{"a new file grows to the range", 0, 0, 8 * page, 0, 0, 8 * page, true, 0},
+		{"a range past the end grows the file", 0, page, 3 * page, 2 * page, 16, 2 * page, true, 0},
+		{"keep-size allocates and leaves the length", 1, 0, 8 * page, page, 8, 7 * page, false, 0},
+		{"a range inside a whole file asks nothing", 0, 0, page, 2 * page, 16, 0, false, 0},
+		{"a range inside a file with a hole is refused", 0, 0, page, 4 * page, 8, 0, false, 95},
+		{"a range past a hole is not refused", 0, 4 * page, page, 4 * page, 8, page, true, 0},
+		{"a punched hole is refused", 3, 0, page, 2 * page, 16, 0, false, 95},
+		{"a negative offset is refused", 0, -1, page, 0, 0, 0, false, 22},
+		{"an empty range is refused", 0, 0, 0, 0, 0, 0, false, 22},
+		{"a range past the largest offset is refused", 0, 1<<63 - 1, page, 0, 0, 0, false, 27},
+	} {
+		grow, resize, errno := cosmo.DarwinFallocatePlan(tc.mode, tc.offset, tc.length, tc.size, tc.blocks)
+		if grow != tc.grow || resize != tc.resize || errno != tc.errno {
+			t.Errorf("%s: got grow %d, resize %v, errno %d, want %d, %v, %d",
+				tc.name, grow, resize, errno, tc.grow, tc.resize, tc.errno)
+		}
+	}
+}
+
 func TestDarwinPtySignal(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

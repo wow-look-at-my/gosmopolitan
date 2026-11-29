@@ -242,6 +242,39 @@ func darwinIoctl(fd, req, arg uintptr) (r1, r2, errno uintptr) {
 	return ^uintptr(0), 0, darwinENOSYS
 }
 
+// darwinFallocate serves Linux's fallocate over Apple's F_PREALLOCATE and
+// ftruncate. DarwinFallocatePlan says what the host can do for the request.
+//
+//go:nosplit
+func darwinFallocate(fd, mode, offset, length uintptr) (r1, r2, errno uintptr) {
+	var stat linuxStat
+	if _, _, failure := darwinFstat(fd, uintptr(unsafe.Pointer(&stat))); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	grow, resize, failure := DarwinFallocatePlan(int64(mode), int64(offset), int64(length), stat.Size, stat.Blocks)
+	if failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	if grow == 0 {
+		return 0, 0, 0
+	}
+	store := appleFstore{Flags: appleF_ALLOCATECONTIG | appleF_ALLOCATEALL, Posmode: appleF_PEOFPOSMODE, Length: grow}
+	if _, _, failure := darwinCallVariadic1(darwinFns.Fcntl, fd, appleF_PREALLOCATE, uintptr(unsafe.Pointer(&store))); failure != 0 {
+		// The volume has no run of that length in one piece. Ask for the same space in pieces.
+		store = appleFstore{Flags: appleF_ALLOCATEALL, Posmode: appleF_PEOFPOSMODE, Length: grow}
+		if _, _, failure := darwinCallVariadic1(darwinFns.Fcntl, fd, appleF_PREALLOCATE, uintptr(unsafe.Pointer(&store))); failure != 0 {
+			return ^uintptr(0), 0, failure
+		}
+	}
+	if !resize {
+		return 0, 0, 0
+	}
+	if _, _, failure := darwinCall(darwinFns.Ftruncate, fd, offset+length, 0, 0, 0, 0); failure != 0 {
+		return ^uintptr(0), 0, failure
+	}
+	return 0, 0, 0
+}
+
 // darwinCallInt calls a libc function that returns a C int.
 //
 //go:nosplit

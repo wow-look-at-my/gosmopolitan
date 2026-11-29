@@ -137,6 +137,7 @@ func main() {
 	timed("unixbuf", checkUnixBuffer)
 	timed("ttyctl", checkTtyControl)
 	timed("linuxcalls", checkLinuxCalls)
+	timed("filecalls", checkFileCalls)
 	timed("mmap", checkMmap)
 	timed("sendfile", checkSendfile)
 	timed("nanosleep", checkNanosleep)
