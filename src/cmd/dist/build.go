@@ -1686,8 +1686,8 @@ func cmdbootstrap() {
 	//	toolchain3 = mk(new toolchain, toolchain2, go_bootstrap)
 	//
 	// The user's own GOCACHE is safe to return to, VERSION file or not. A key
-	// here names the tool's CONTENT, never the version string: parseToolID
-	// takes the content ID out of the buildID= field that every tool of this
+	// here names the tool's SOURCE, never the version string: parseToolID
+	// takes the tool ID out of the buildID= field that every tool of this
 	// fork prints. A changed compiler therefore cannot hit an entry an older
 	// one wrote, so a repeat make.bash reuses std instead of recompiling it.
 	// GOROOT/pkg/obj/go-build then holds only what toolchain1 and toolchain2
@@ -2139,7 +2139,7 @@ func cmdversion() {
 // toolchain fatals when the binary it execs reports a different
 // runtime.Version(). The version that the object header and each tool's -V
 // line carry stays the one the tree was built with, and no build reads those
-// across toolchains: cmd/go keys a fork tool on its content ID.
+// across toolchains: cmd/go keys a fork tool on the ID of its source.
 func cmdstamp() {
 	xflagparse(1)
 	if flag.NArg() != 1 {

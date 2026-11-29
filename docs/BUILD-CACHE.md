@@ -90,6 +90,36 @@ What follows from one object for every checkout:
 
 Code: `cmd/go/internal/work/moduledir.go` and `cmd/link/internal/ld/sourcedir.go`. `build_cache_moduledir_path.txt` and `vet_cache_checkout.txt` hold it.
 
+## The standard library is not keyed on -trimpath
+
+The compiler names a GOROOT file as `$GOROOT/src/...` on every machine, so the object of a standard package holds no directory. Upstream still gives `-trimpath` a second form of it, named by import path, under a second key. A build with the flag and a test without it then compiled every standard package twice for each compiler and each target.
+
+The go command now compiles a GOROOT package the same way with the flag and without it. The flag is not in the key. A link with `-trimpath` gets the line `sourcedir $GOROOT/src=`. The linker takes that prefix off each file name, so the binary names `runtime/proc.go` as before. A go command with no GOROOT tree gets the same line, because it has no file to name.
+
+A package with cgo or SWIG keeps the forms, and so does one whose `-gcflags` carry a `-trimpath`.
+
+Code: `cmd/go/internal/work/moduledir.go` and `cmd/link/internal/ld/sourcedir.go`. `build_cache_goroot_trimpath.txt` holds it.
+
+## A tool ID names the tool's source
+
+Every compile key holds the ID of the compiler, so a new ID compiles every package of every project again. The ID must therefore change when the compiler changes, and at no other time.
+
+The ID was the content of the archives the tool links. That content follows the host the tool is built for. A go command built for cosmo links the cosmo files of `runtime` and `syscall`. Each change to those files gave its compiler a new ID. The compiler source was the same, and the Linux build of that commit kept its ID. The compiler built for another host had a third ID.
+
+The ID is now a hash of source files. The walk starts at the tool's main package. It reads each file the build selects that names no operating system, no architecture and no cgo, by file name or by build constraint. It follows the imports of those files only. A file for one platform is not in the ID, and neither is a package that only such files import.
+
+Go builds are reproducible across hosts: the compiler writes the same object wherever it runs. The code of one host therefore cannot decide the output. The compiler that built the tool is not in the ID for the same reason. What follows:
+
+- **One ID for every host.** The Linux, macOS and Windows builds of one entries of the commit share cache, and so do both payloads of an APE.
+- **One ID for every build of the same source.** The bootstrap stages agree at once, and a publish stamp changes nothing.
+- **A change to the shared source of `runtime` or of any package the compiler imports still moves the ID.** So does a change under `cmd/compile`.
+
+A package with no directory to read gives the content ID of its archive. Code: `cmd/go/internal/work/toolids.go`, and `PlatformConstrained` in `cmd/go/internal/imports`.
+
+## One salt for every build of a version
+
+Each key starts with a salt: the version of the go command, with every trailing `.r<run>` taken off. The VERSION file of the tree can end in such a stamp, and a publish adds one more. A build from source and a published build of that source then hash under one salt. Code: `stripPublishStamp` in `cmd/go/internal/cache/actionhash.go`.
+
 ## An archive is stamped with its content, not its action
 
 Upstream stamps `actionID/contentID` into every package archive. The action ID names the inputs of one compile, so a compile with a different flag and the same object code writes a different file. Every key then holds its own bytes, and a store that addresses objects by content keeps a copy per key.

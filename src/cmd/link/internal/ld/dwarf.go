@@ -1118,7 +1118,8 @@ func (d *dwctxt) importInfoSymbol(dsym loader.Sym) {
 
 func expandFile(fname string) string {
 	fname = strings.TrimPrefix(fname, src.FileSymPrefix)
-	return expandSourceDir(expandGoroot(fname))
+	// The source directories go first: a link that names GOROOT files by import path maps "$GOROOT/src" itself.
+	return expandGoroot(expandSourceDir(fname))
 }
 
 // writeDirFileTables emits the portion of the DWARF line table

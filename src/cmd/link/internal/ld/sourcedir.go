@@ -48,6 +48,11 @@ func expandSourceDir(file string) string {
 		if last := strings.LastIndexByte(below, '/'); last >= 0 && strings.Contains(below[:last], "@") {
 			return file
 		}
+		if root.dir == "" {
+			// The go command gives "$GOROOT/src" no directory for a link that
+			// must name no GOROOT: the file keeps the path below the root.
+			return below
+		}
 		return root.dir + "/" + below
 	}
 	return file

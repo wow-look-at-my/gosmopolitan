@@ -6,9 +6,11 @@ package work
 import (
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"cmd/go/internal/cache"
 	"cmd/go/internal/cfg"
@@ -100,15 +102,55 @@ func trimmedSourceDir(pkg *load.Package) string {
 	return importPath
 }
 
-// sourceDirLines answers one "sourcedir name=directory" line for each module
-// directory the packages of a link compiled from, sorted. The linker rewrites
-// each file name under name to the directory. It answers nothing with
-// -trimpath, which keeps every directory out of the binary.
-func sourceDirLines(deps []*Action) string {
-	if cfg.BuildTrimpath {
+// compilesFromGoroot reports whether pkg is a GOROOT package whose compile is
+// the same with -trimpath and without it. The compiler names a GOROOT file as
+// "$GOROOT/src/..." on every machine, so the object already holds no
+// directory. The link takes that prefix off under -trimpath: see
+// gorootSourceDirLine. A build with the flag and a test without it then share
+// one object for each standard package. A package with cgo or SWIG, and one
+// whose compiler flags carry a -trimpath, stay as -trimpath compiles them.
+func compilesFromGoroot(pkg *load.Package) bool {
+	if pkg == nil || !pkg.Goroot || cfg.BuildToolchainName != "gc" {
+		return false
+	}
+	if len(pkg.CgoFiles)+len(pkg.SwigFiles)+len(pkg.SwigCXXFiles) > 0 {
+		return false
+	}
+	return !setsTrimpath(forcedGcflags) && !setsTrimpath(pkg.Internal.Gcflags)
+}
+
+// gorootSourceRoot is the name the compiler gives the source root of GOROOT.
+const gorootSourceRoot = "$GOROOT/src"
+
+// gorootSourceDirLine answers the sourcedir line that makes the linker name a
+// GOROOT file by the path below the source root, as -trimpath names it. It
+// answers "" for a link that names the file in the GOROOT tree. A go command
+// with no GOROOT tree has no such file to name.
+func gorootSourceDirLine() string {
+	if cfg.BuildToolchainName != "gc" || !cfg.BuildTrimpath && gorootHasSource() {
 		return ""
 	}
+	return fmt.Sprintf("sourcedir %s=\n", gorootSourceRoot)
+}
+
+// gorootHasSource reports whether GOROOT holds a source tree.
+var gorootHasSource = sync.OnceValue(func() bool {
+	info, err := os.Stat(cfg.GOROOTsrc)
+	return err == nil && info.IsDir()
+})
+
+// sourceDirLines answers one "sourcedir name=directory" line for each module
+// directory the packages of a link compiled from, sorted. The linker rewrites
+// each file name under name to the directory. With -trimpath it answers the
+// GOROOT line alone, which keeps every directory out of the binary.
+func sourceDirLines(deps []*Action) string {
+	if cfg.BuildTrimpath {
+		return gorootSourceDirLine()
+	}
 	var lines []string
+	if line := gorootSourceDirLine(); line != "" {
+		lines = append(lines, line)
+	}
 	for _, dep := range deps {
 		if dep.Package == nil || !compilesFromModuleDir(dep.Package) {
 			continue

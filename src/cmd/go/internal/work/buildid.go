@@ -383,15 +383,16 @@ func toolWord(cmdline []string) string {
 // carrying the binary's own build ID, and so does every build of the
 // Cosmopolitan fork, which stamps the same release-style version
 // (go1.26.4cosmo) into every build (see objabi's versionFlag). Whenever that
-// field is present, the tool ID is the content ID part of the tool's build
-// ID, so the ID describes what the tool is, not what version it claims to
-// be: two different toolchain builds must never share tool IDs, or build
-// caches (GOCACHE and any shared tier under it) will serve stale,
-// ABI-incompatible objects across toolchain builds. Using only the content
-// ID (not the action ID half) is what lets make.bash's bootstrap stages
-// converge; GOEXPERIMENT variation stays visible because experiments are
-// hashed into action IDs separately (see buildActionID and linkActionID)
-// and baked-in experiments change the tool binaries themselves.
+// field is present, the tool ID is the content ID part of the field. A tool
+// the go command linked prints the ID of its source there (see
+// toolSourceID), so the ID describes what the tool is, not what version it
+// claims to be: two toolchains with different compiler source must never
+// share tool IDs, or build caches (GOCACHE and any shared tier under it)
+// will serve stale, ABI-incompatible objects across them. The source is the
+// same in each of make.bash's bootstrap stages, so the stages agree;
+// GOEXPERIMENT variation stays visible because experiments are hashed into
+// action IDs separately (see buildActionID and linkActionID) and baked-in
+// experiments change the source files the tool is built from.
 //
 // For plain releases the tool ID is the whole line (version and any
 // X:experiment suffix), which keeps official release builds reproducible
