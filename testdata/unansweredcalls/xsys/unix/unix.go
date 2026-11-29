@@ -5,9 +5,9 @@ package unix
 import "syscall"
 
 const (
-	sysUmount2 = 39
-	sysMount   = 40
-	sysGetpid  = 172
+	sysMount  = 40
+	sysGetpid = 172
+	sysSetns  = 268
 )
 
 //go:noinline
@@ -28,9 +28,9 @@ func mount() syscall.Errno {
 	return errno
 }
 
-// Unmount is small, so the compiler puts its body in the caller.
-func Unmount() syscall.Errno {
-	_, _, errno := Syscall(sysUmount2, 0, 0, 0)
+// Setns is small, so the compiler puts its body in the caller.
+func Setns() syscall.Errno {
+	_, _, errno := Syscall(sysSetns, 0, 0, 0)
 	return errno
 }
 
