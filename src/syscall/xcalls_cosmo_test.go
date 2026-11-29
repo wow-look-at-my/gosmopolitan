@@ -237,16 +237,26 @@ func TestCopyFileRange(t *testing.T) {
 }
 
 func TestCloseRange(t *testing.T) {
+	// The test looks at descriptor numbers after it closed them. Another test must not open one meanwhile.
+	t.Serial()
 	var fds []int
+	// held is the descriptors this test still has to close. A number it closed can be another's by then.
+	var held []int
+	defer func() {
+		for _, fd := range held {
+			syscall.Close(fd)
+		}
+	}()
 	for range 4 {
 		fd, err := syscall.Open(os.DevNull, syscall.O_RDONLY, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		fds = append(fds, fd)
-		t.Cleanup(func() { syscall.Close(fd) })
+		held = append(held, fd)
 	}
 	slices.Sort(fds)
+	held = slices.Clone(fds)
 	host := syscall.ProcFdsHost{Fds: fds}
 	open := func(fd int) bool {
 		var st syscall.Stat_t
@@ -267,6 +277,7 @@ func TestCloseRange(t *testing.T) {
 	if errno := syscall.CloseRangeForTest(host, uint32(fds[2]), ^uint32(0), 0); errno != 0 {
 		t.Fatal(errno)
 	}
+	held = fds[:2]
 	if got := []bool{open(fds[0]), open(fds[1]), open(fds[2]), open(fds[3])}; !slices.Equal(got, []bool{true, true, false, false}) {
 		t.Errorf("the descriptors are open as %v after the range from the third", got)
 	}
