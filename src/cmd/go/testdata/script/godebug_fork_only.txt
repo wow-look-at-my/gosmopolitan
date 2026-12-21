@@ -10,7 +10,7 @@ stderr 'go.mod:5: value for requires-go-toolchain= must be 1'
 
 # A source file cannot set it.
 cp go.mod.plain go.mod
-cp directive.go p.go
+cp directive.txt p.go
 ! go build
 stderr 'p.go:1:1: invalid //go:debug: unknown //go:debug setting "requires-go-toolchain"'
 
@@ -34,7 +34,7 @@ go 1.27
 package main
 
 func main() {}
--- directive.go --
+-- directive.txt --
 //go:debug requires-go-toolchain=1
 package main
 
