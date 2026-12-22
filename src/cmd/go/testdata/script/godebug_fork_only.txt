@@ -1,0 +1,41 @@
+# The go.mod line that upstream go refuses loads here, and no binary carries it.
+go build
+go list -f '{{.DefaultGODEBUG}}'
+! stdout requires-go-toolchain
+
+# It has one value.
+cp go.mod.zero go.mod
+! go build
+stderr 'go.mod:5: value for requires-go-toolchain= must be 1'
+
+# A source file cannot set it.
+cp go.mod.plain go.mod
+cp directive.txt p.go
+! go build
+stderr 'p.go:1:1: invalid //go:debug: unknown //go:debug setting "requires-go-toolchain"'
+
+-- go.mod --
+module m
+
+go 1.27
+
+godebug requires-go-toolchain=1
+-- go.mod.zero --
+module m
+
+go 1.27
+
+godebug requires-go-toolchain=0
+-- go.mod.plain --
+module m
+
+go 1.27
+-- p.go --
+package main
+
+func main() {}
+-- directive.txt --
+//go:debug requires-go-toolchain=1
+package main
+
+func main() {}

@@ -1849,7 +1849,18 @@ func suggestGopkgIn(path string) string {
 	return url + ".v" + m
 }
 
+// ForkGodebug is a go.mod godebug key that only this fork accepts. Upstream go
+// refuses a go.mod that has it, so a module that needs this fork fails there
+// by name. It is not a GODEBUG setting, and no binary carries it.
+const ForkGodebug = "requires-go-toolchain"
+
 func CheckGodebug(verb, k, v string) error {
+	if verb == "godebug" && k == ForkGodebug {
+		if v != "1" {
+			return fmt.Errorf("value for %s= must be 1", ForkGodebug)
+		}
+		return nil
+	}
 	if strings.ContainsAny(k, " \t") {
 		return fmt.Errorf("key contains space")
 	}
