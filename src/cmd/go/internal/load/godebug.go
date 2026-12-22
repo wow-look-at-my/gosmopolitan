@@ -80,6 +80,9 @@ func defaultGODEBUG(ld *modload.Loader, p *Package, directives, testDirectives, 
 
 	// Add directives from main module go.mod.
 	for _, g := range ld.MainModules.Godebugs(ld) {
+		if g.Key == modload.ForkGodebug {
+			continue
+		}
 		if m == nil {
 			m = make(map[string]string)
 		}
