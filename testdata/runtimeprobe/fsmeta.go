@@ -328,6 +328,10 @@ func checkVolume() {
 		} else {
 			detail = append(detail, fmt.Sprintf("bsize=%d", sfs.Bsize))
 		}
+		// Windows puts its temporary directory on NTFS or ReFS, and statfs must name it.
+		if t := sfs.Type; cosmoHostOS() == "windows" && t != 0x5346544e && t != 0x72654653 {
+			s.do("Statfs type", fmt.Errorf("%#x, want the NTFS or ReFS magic", t))
+		}
 		// A volume cannot have more free blocks than it has blocks.
 		if sfs.Blocks != 0 && sfs.Bfree > sfs.Blocks {
 			s.do("Statfs free", fmt.Errorf("bfree %d > blocks %d", sfs.Bfree, sfs.Blocks))

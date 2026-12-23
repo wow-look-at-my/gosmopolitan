@@ -110,12 +110,13 @@ func ntStatfsVolume(volW []uint16, dst *ntLinuxStatfs) uintptr {
 	if ntGetVolumeInformationWFn != 0 {
 		var serial, maxComponent, fsFlags uint32
 		var fsName [16]uint16
-		r, _ := ntcallE(ntGetVolumeInformationWFn, uintptr(unsafe.Pointer(&volW[0])),
+		// The eighth argument is the size of fsName. Without it the call returns no name.
+		r, _ := ntcallE8(ntGetVolumeInformationWFn, uintptr(unsafe.Pointer(&volW[0])),
 			0, 0,
 			uintptr(unsafe.Pointer(&serial)),
 			uintptr(unsafe.Pointer(&maxComponent)),
 			uintptr(unsafe.Pointer(&fsFlags)),
-			uintptr(unsafe.Pointer(&fsName[0])))
+			uintptr(unsafe.Pointer(&fsName[0])), uintptr(len(fsName)))
 		if r != 0 {
 			dst.Namelen = int64(maxComponent)
 			dst.Type = ntFsMagic(fsName[:])
