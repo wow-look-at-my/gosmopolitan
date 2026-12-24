@@ -329,6 +329,7 @@ func TestLookupIPv6LinkLocalAddrWithZone(t *testing.T) {
 }
 
 func TestLookupNetIPPreservesZone(t *testing.T) {
+	t.Serial("testHookLookupIP answers every host lookup that any test in this process makes")
 	origTestHookLookupIP := testHookLookupIP
 	t.Cleanup(func() {
 		testHookLookupIP = origTestHookLookupIP

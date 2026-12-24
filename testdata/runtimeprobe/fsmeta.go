@@ -227,6 +227,21 @@ func checkFsLinks() {
 		}
 	}
 
+	// Root.Mkdir at a dangling directory link must fail. If it follows the link, it makes a directory outside the root.
+	outside, inside := filepath.Join(dir, "outside"), filepath.Join(dir, "root")
+	if s.do("Mkdir outside", os.Mkdir(outside, 0o755)) && s.do("Mkdir root", os.Mkdir(inside, 0o755)) &&
+		s.do("Symlink outside", os.Symlink(outside, filepath.Join(inside, "link"))) && s.do("Remove outside", os.Remove(outside)) {
+		if root, err := os.OpenRoot(inside); s.do("OpenRoot", err) {
+			if root.Mkdir("link", 0o755) == nil {
+				s.do("Root.Mkdir at a dangling link", fmt.Errorf("succeeded, want an error"))
+			}
+			if _, err := os.Lstat(outside); err == nil {
+				s.do("Root.Mkdir at a dangling link", fmt.Errorf("made a directory outside the root"))
+			}
+			s.do("Close root", root.Close())
+		}
+	}
+
 	// The owner's write bit is the one every host carries. It reads
 	// back, and a file without it still deletes: on unix that was always
 	// the directory's call, and on NT unlink clears the attribute.

@@ -544,7 +544,7 @@ func matchLocalDirs(ld *Loader, ctx context.Context, modRoots []string, m *searc
 		}
 	}
 
-	m.MatchDirs(modRoots)
+	m.MatchDirs(modRoots, func(root, dir string) error { return checkVendoredBelow(ld, root, dir) })
 }
 
 // resolveLocalPackage resolves a filesystem path to a package path.

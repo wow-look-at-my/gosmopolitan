@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Regression test for golang.org/issue/46867:
 # 'go mod vendor' on Windows attempted to open and copy
 # files from directories outside of the module.

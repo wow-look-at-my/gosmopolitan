@@ -1,0 +1,32 @@
+example.com/fork/quote is a fork of rsc.io/quote. It keeps the name of the module and every import.
+
+-- .mod --
+module rsc.io/quote
+
+go 1.21
+-- .info --
+{"Version":"v1.5.3"}
+-- go.mod --
+module rsc.io/quote
+
+go 1.21
+-- quote.go --
+package quote
+
+func Hello() string { return "Hello from the fork." }
+-- extra/extra.go --
+package extra
+
+import "rsc.io/quote"
+
+func Hello() string { return quote.Hello() + " And more." }
+-- cmd/hello/main.go --
+package main
+
+import (
+	"fmt"
+
+	"rsc.io/quote/extra"
+)
+
+func main() { fmt.Println(extra.Hello()) }

@@ -1,0 +1,170 @@
+# The name of a library can end in a major version, and the repository of a fork
+# has no such ending. go get takes the plain repository.
+
+[!git] skip
+
+# Every org repository is a local file:// clone behind an insteadOf rule.
+env TESTGOVCSREMOTE=
+env GIT_CONFIG_GLOBAL=$WORK${/}home${/}gopher${/}.gitconfig
+env HOME=$WORK${/}home${/}gopher
+env GIT_ALLOW_PROTOCOL=file
+env GOPRIVATE=github.com/wow-look-at-my
+[!GOOS:windows] exec git config --global 'url.file://'$WORK'/repos/.insteadOf' 'https://github.com/wow-look-at-my/'
+[GOOS:windows]  exec git config --global 'url.file:///'$WORK'/repos/.insteadOf' 'https://github.com/wow-look-at-my/'
+
+env GIT_AUTHOR_NAME='Go Gopher'
+env GIT_AUTHOR_EMAIL='gopher@golang.org'
+env GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME
+env GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
+env GIT_AUTHOR_DATE=2026-01-02T03:04:05Z
+env GIT_COMMITTER_DATE=2026-01-02T03:04:05Z
+
+cd $WORK/repos/go-lib
+exec git init
+exec git add -A
+exec git commit -m 'our library'
+exec git branch -m main
+
+cd $WORK/m
+go get github.com/wow-look-at-my/go-lib
+stderr 'building example.com/lib/v2 from its fork github.com/wow-look-at-my/go-lib/v2'
+cmp go.mod go.mod.want
+go run .
+stdout 'our library'
+go mod tidy
+cmp go.mod go.mod.want
+
+# The path of a package works too, with a branch.
+cp go.mod.none go.mod
+go get github.com/wow-look-at-my/go-lib/sub@main
+grep '^replace example.com/lib/v2 => github.com/wow-look-at-my/go-lib/v2 v2.0.0 // branch=main$' go.mod
+go run .
+stdout 'our library'
+
+# So does a require line on the repository.
+cp go.mod.byhand go.mod
+go run .
+stdout 'our library'
+go mod tidy
+cmp go.mod go.mod.want
+
+# The plain repository drops the fork as well.
+go get github.com/wow-look-at-my/go-lib@none
+! grep 'go-lib|example.com/lib' go.mod
+
+# A module that is at its own name keeps the rule of upstream: a new major
+# version has a new path.
+cd $WORK/repos/go-own
+exec git init
+exec git add -A
+exec git commit -m 'our own module'
+exec git branch -m main
+cd $WORK/m
+cp go.mod.none go.mod
+! go get github.com/wow-look-at-my/go-own
+cmp go.mod go.mod.none
+
+# go install and go run take a command at the plain repository.
+go run github.com/wow-look-at-my/go-lib/cmd/hello@main
+stdout 'hello from our library'
+
+# A name of the older form, such as those of gopkg.in, works the same.
+cd $WORK/repos/go-old
+exec git init
+exec git add -A
+exec git commit -m 'our old library'
+exec git branch -m main
+cd $WORK/old
+go get github.com/wow-look-at-my/go-old
+grep '^replace gopkg.in/old.v3 => github.com/wow-look-at-my/go-old v0.0.0$' go.mod
+go run .
+stdout 'our old library'
+
+-- $WORK/home/gopher/.gitconfig --
+[user]
+	name = Go Gopher
+	email = gopher@golang.org
+-- $WORK/repos/go-lib/go.mod --
+module example.com/lib/v2
+
+go 1.21
+-- $WORK/repos/go-lib/lib.go --
+package lib
+
+import "example.com/lib/v2/sub"
+
+func Name() string { return sub.Name }
+-- $WORK/repos/go-lib/sub/sub.go --
+package sub
+
+const Name = "our library"
+-- $WORK/repos/go-lib/cmd/hello/main.go --
+package main
+
+import (
+	"fmt"
+
+	"example.com/lib/v2"
+)
+
+func main() { fmt.Println("hello from", lib.Name()) }
+-- $WORK/repos/go-old/go.mod --
+module gopkg.in/old.v3
+
+go 1.21
+-- $WORK/repos/go-old/old.go --
+package old
+
+const Name = "our old library"
+-- $WORK/old/go.mod --
+module example.com/old
+
+go 1.21
+-- $WORK/old/main.go --
+package main
+
+import (
+	"fmt"
+
+	"gopkg.in/old.v3"
+)
+
+func main() { fmt.Println(old.Name) }
+-- $WORK/repos/go-own/go.mod --
+module github.com/wow-look-at-my/go-own/v2
+
+go 1.21
+-- $WORK/repos/go-own/own.go --
+package own
+-- $WORK/m/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/m/go.mod.none --
+module example.com/m
+
+go 1.21
+-- $WORK/m/go.mod.byhand --
+module example.com/m
+
+go 1.21
+
+require github.com/wow-look-at-my/go-lib v0.0.0
+-- $WORK/m/go.mod.want --
+module example.com/m
+
+go 1.21
+
+require example.com/lib/v2 v2.0.0-00010101000000-000000000000
+
+replace example.com/lib/v2 => github.com/wow-look-at-my/go-lib/v2 v2.0.0
+-- $WORK/m/main.go --
+package main
+
+import (
+	"fmt"
+
+	"example.com/lib/v2"
+)
+
+func main() { fmt.Println(lib.Name()) }

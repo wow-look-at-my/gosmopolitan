@@ -835,6 +835,14 @@ func loadImport(ld *modload.Loader, ctx context.Context, opts PackageOpts, pre *
 			return p, perr
 		}
 	}
+	if i, ok := FindVendor(p.ImportPath); ok && !cfg.ModulesEnabled && !cfg.TestVendor && !p.Goroot {
+		perr := &PackageError{
+			ImportStack: stk.Copy(),
+			Err:         ImportErrorf(path, "%s is a copy of %s: %v", p.ImportPath, p.ImportPath[i+len("vendor/"):], modload.ErrVendored),
+		}
+		perr.setPos(importPos)
+		return p, perr
+	}
 	if mode&ResolveImport != 0 {
 		if perr := disallowVendor(srcDir, path, parentPath, p, stk); perr != nil {
 			perr.setPos(importPos)
@@ -3513,6 +3521,18 @@ func PackagesAndErrorsOutsideModule(ld *modload.Loader, ctx context.Context, opt
 	noneSelected := func(path string) (version string) { return "none" }
 	qrs, err := modload.QueryPackages(ld, ctx, patterns[0], version, noneSelected, allowed)
 	if err != nil {
+		if fork, path := modload.MajorFork(ld, ctx, patterns[0], version); path != "" {
+			// The place of the fork ends in the major version of its name.
+			plain := pathpkg.Dir(fork.Place.Path)
+			for i, p := range patterns {
+				if str.HasPathPrefix(p, plain) {
+					patterns[i] = fork.Place.Path + p[len(plain):]
+				}
+			}
+			qrs, err = modload.QueryPackages(ld, ctx, patterns[0], version, noneSelected, allowed)
+		}
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", args[0], err)
 	}
 	rootMod := qrs[0].Mod
@@ -3531,8 +3551,31 @@ func PackagesAndErrorsOutsideModule(ld *modload.Loader, ctx context.Context, opt
 	if err != nil {
 		return nil, fmt.Errorf("%s (in %s): %w", args[0], rootMod, err)
 	}
+	if f.Module != nil && f.Module.Mod.Path != rootMod.Path {
+		// The arguments name a fork by its place. Its packages have its name.
+		fork := modload.Fork{Name: f.Module.Mod.Path, Place: rootMod}
+		if err := f.AddReplace(fork.Name, "", rootMod.Path, rootMod.Version); err != nil {
+			return nil, fmt.Errorf("%s: %w", args[0], err)
+		}
+		rootMod.Path = fork.Name
+		if module.Check(rootMod.Path, rootMod.Version) != nil {
+			rootMod.Version = modload.ZeroVersion(rootMod.Path)
+		}
+		for i, p := range patterns {
+			if str.HasPathPrefix(p, fork.Place.Path) {
+				patterns[i] = fork.Rename(p)
+			}
+		}
+	}
 	ld.SetOutsideModuleReplace(f.Replace)
 	ld.SetOutsideModuleExclude(f.Exclude)
+	var required []module.Version
+	for _, r := range f.Require {
+		required = append(required, r.Mod)
+	}
+	if err := ld.SetOrgForks(ctx, required); err != nil {
+		return nil, fmt.Errorf("%s: %w", args[0], err)
+	}
 
 	// Since we are in NoRoot mode, the build list initially contains only
 	// the dummy command-line-arguments module. Add a requirement on the

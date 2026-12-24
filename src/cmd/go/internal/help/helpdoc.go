@@ -483,43 +483,9 @@ See https://go.dev/doc/code.html for an example.
 
 GOPATH mode vendor directories
 
-In GOPATH mode, code below a directory named "vendor" is importable only
-by code in the directory tree rooted at the parent of "vendor",
-and only using an import path that omits the prefix up to and
-including the vendor element.
-
-Here's the example from the previous section,
-but with the "internal" directory renamed to "vendor"
-and a new foo/vendor/crash/bang directory added:
-
-    /home/user/go/
-        src/
-            crash/
-                bang/              (go code in package bang)
-                    b.go
-            foo/                   (go code in package foo)
-                f.go
-                bar/               (go code in package bar)
-                    x.go
-                vendor/
-                    crash/
-                        bang/      (go code in package bang)
-                            b.go
-                    baz/           (go code in package baz)
-                        z.go
-                quux/              (go code in package main)
-                    y.go
-
-The same visibility rules apply as for internal, but the code
-in z.go is imported as "baz", not as "foo/vendor/baz".
-
-Code in GOPATH mode vendor directories deeper in the source tree shadows
-code in higher directories. Within the subtree rooted at foo, an import
-of "crash/bang" resolves to "foo/vendor/crash/bang", not the
-top-level "crash/bang".
-
-Code in GOPATH mode vendor directories is not subject to
-GOPATH mode import path checking (see 'go help importpath').
+A directory named "vendor" holds copies of dependencies, and a copy does not
+build. An import that resolves to one is an error in GOPATH mode as well.
+To change a dependency, fork its repository. See 'go help get'.
 
 In GOPATH mode, the default GODEBUG values built into a binary
 will be the same GODEBUG values as when a module specifies
@@ -527,11 +493,6 @@ will be the same GODEBUG values as when a module specifies
 GODEBUG environment variable must be set to override those values.
 This also means that the standard library tests will not run
 properly with GO111MODULE=off.
-
-See https://go.dev/s/go15vendor for details.
-
-See https://go.dev/ref/mod#vendoring for details about vendoring in
-module mode.
 	`,
 }
 

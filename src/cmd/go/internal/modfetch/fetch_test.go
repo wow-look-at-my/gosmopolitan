@@ -189,6 +189,7 @@ func mustMLDSA44TestKey(t *testing.T, name string) (skey, vkey string) {
 }
 
 func TestSumDBKeyTransition(t *testing.T) {
+	t.Serial("dbOnce, knownGOSUMDB and cfg.GOSUMDB select the checksum database for every fetch here")
 	if strings.HasPrefix(fips140.Version(), "v1.0.") {
 		t.Skipf("ML-DSA-44 is unavailable for GOFIPS140=%s", fips140.Version())
 	}

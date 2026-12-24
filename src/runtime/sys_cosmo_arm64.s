@@ -204,6 +204,29 @@ TEXT runtime·cosmo_ccall_trampoline(SB),NOSPLIT,$0
 	MOVD	R0, 64(R19)
 	RET
 
+// cosmo_longcall_trampoline is cosmo_ccall_trampoline for a cosmoLongCall. The
+// arguments past the eighth go on the stack, as the C ABI has them.
+TEXT runtime·cosmo_longcall_trampoline(SB),NOSPLIT,$0
+	MOVD	R0, R19
+	SUB	$64, RSP
+	LDP	72(R19), (R0, R1)
+	STP	(R0, R1), 0(RSP)
+	LDP	88(R19), (R0, R1)
+	STP	(R0, R1), 16(RSP)
+	LDP	104(R19), (R0, R1)
+	STP	(R0, R1), 32(RSP)
+	LDP	120(R19), (R0, R1)
+	STP	(R0, R1), 48(RSP)
+	MOVD	0(R19), R12
+	LDP	8(R19), (R0, R1)
+	LDP	24(R19), (R2, R3)
+	LDP	40(R19), (R4, R5)
+	LDP	56(R19), (R6, R7)
+	BL	(R12)
+	ADD	$64, RSP
+	MOVD	R0, 136(R19)
+	RET
+
 // cosmo_fsevents_noop is what dispatch_sync_f runs to wait for a queue.
 TEXT runtime·cosmo_fsevents_noop(SB),NOSPLIT|NOFRAME,$0
 	RET

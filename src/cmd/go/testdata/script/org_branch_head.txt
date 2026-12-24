@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # An org module (github.com/wow-look-at-my/...) has no version of its own: the
 # token on its require line is inert, and the go command resolves it in memory
 # to the pseudo-version of the head of a branch. The main module's checked-out

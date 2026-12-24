@@ -527,9 +527,6 @@ func TestHandshakeClientRSARC4(t *testing.T) {
 func TestHandshakeClientRSAAES128GCM(t *testing.T) {
 	config := testConfigClient.Clone()
 	config.CipherSuites = []uint16{TLS_RSA_WITH_AES_128_GCM_SHA256}
-	// The recorded handshake offers TLS 1.2 and 1.3 only, so say so. Every
-	// other client transcript here offers TLS 1.0 upwards.
-	config.MinVersion = VersionTLS12
 	test := &clientTest{
 		name:       "AES128-GCM-SHA256",
 		args:       []string{"-cipher", "AES128-GCM-SHA256"},
@@ -543,8 +540,6 @@ func TestHandshakeClientRSAAES128GCM(t *testing.T) {
 func TestHandshakeClientRSAAES256GCM(t *testing.T) {
 	config := testConfigClient.Clone()
 	config.CipherSuites = []uint16{TLS_RSA_WITH_AES_256_GCM_SHA384}
-	// See TestHandshakeClientRSAAES128GCM: this transcript offers TLS 1.2 up.
-	config.MinVersion = VersionTLS12
 	test := &clientTest{
 		name:       "AES256-GCM-SHA384",
 		args:       []string{"-cipher", "AES256-GCM-SHA384"},

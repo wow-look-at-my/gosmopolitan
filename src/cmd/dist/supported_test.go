@@ -51,6 +51,7 @@ func TestSupported(t *testing.T) {
 // TestFIPS140Supported verifies that dist's copy of the FIPS 140-3 platform
 // checks agrees with internal/platform.
 func TestFIPS140Supported(t *testing.T) {
+	t.Serial("goarch and goos are the package variables that every build decision in dist reads")
 	defer func(a, o string) {
 		goarch = a
 		goos = o

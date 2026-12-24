@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Regression test for golang.org/issue/34822: the 'go' command should prefer not
 # to update the go.mod file if the changes only affect formatting, and should only
 # remove redundant requirements in 'go mod tidy'.

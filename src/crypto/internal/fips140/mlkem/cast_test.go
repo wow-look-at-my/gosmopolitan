@@ -7,6 +7,7 @@ package mlkem
 import "testing"
 
 func TestCASTRejectionPaths(t *testing.T) {
+	t.Serial("testingOnlyRejectionOutcome is a hook that every decapsulation in this process calls")
 	var rejected, notRejected bool
 	testingOnlyRejectionOutcome = func(compare int) {
 		if compare == 1 {

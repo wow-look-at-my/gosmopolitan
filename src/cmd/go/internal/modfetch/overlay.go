@@ -99,7 +99,11 @@ func (f *Fetcher) completeDir(ctx context.Context, mod module.Version, dir strin
 	}
 	// A module outside the org runs nothing until it asks.
 	if !gendep.Allowed(dir, mod.Path) {
-		fmt.Fprintf(os.Stderr, "go: %s@%s is outside %s and its go.mod carries no %s line, so its generators do not run\n", mod.Path, mod.Version, gendep.OrgPrefix, gendep.OptIn)
+		what := "is outside " + gendep.OrgPrefix
+		if name := gendep.DeclaredName(dir); name != "" && name != mod.Path {
+			what = "is a fork of " + name
+		}
+		fmt.Fprintf(os.Stderr, "go: %s@%s %s and its go.mod carries no %s line, so its generators do not run\n", mod.Path, mod.Version, what, gendep.OptIn)
 		return nil
 	}
 	// The module that cannot complete. Said out loud, because the package installed from it is built from the zip alone: whatever its own generators

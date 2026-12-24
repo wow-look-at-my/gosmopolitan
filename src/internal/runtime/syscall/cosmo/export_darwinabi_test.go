@@ -37,6 +37,7 @@ const (
 	AppleTIOCPTYGNAMEForTest = appleTIOCPTYGNAME
 	AppleSIOCGIFFLAGSForTest = appleSIOCGIFFLAGS
 	AppleSIOCSIFFLAGSForTest = appleSIOCSIFFLAGS
+	AppleCTLIOCGINFOForTest  = appleCTLIOCGINFO
 
 	// Linux's pty pair, served over that trio.
 	LinuxTIOCGPTNForTest   = linuxTIOCGPTN

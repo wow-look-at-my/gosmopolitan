@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Check that when -trimpath and -mod=vendor are used together,
 # paths in vendored packages are properly trimmed.
 # Verifies golang.org/issue/36566.

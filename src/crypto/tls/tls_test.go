@@ -55,11 +55,6 @@ var testConfigClient = &Config{
 		testClientMLDSA44Cert, testClientMLDSA65Cert, testClientMLDSA87Cert},
 	RootCAs:    testRootCertPool,
 	ServerName: "test.golang.example",
-	// The recorded handshakes offer every version from TLS 1.0, so the
-	// config every client test starts from has to offer them too. This used
-	// to arrive by accident: the TLS 1.0 runner set MinVersion on this shared
-	// config, and every test that ran after it inherited the change.
-	MinVersion: VersionTLS10,
 }
 
 func TestX509KeyPair(t *testing.T) {

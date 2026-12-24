@@ -150,10 +150,9 @@ and test commands:
 		build code that will be linked against shared libraries previously
 		created with -buildmode=shared.
 	-mod mode
-		module download mode to use: readonly, vendor, or mod.
-		By default, if a vendor directory is present and the go version in go.mod
-		is 1.14 or higher, the go command acts as if -mod=vendor were set.
-		Otherwise, the go command acts as if -mod=readonly were set.
+		module download mode to use: readonly or mod. The default is readonly.
+		The go command builds no copy of a dependency, so -mod=vendor is an
+		error outside the Go source tree, and so is a vendor directory.
 		See https://go.dev/ref/mod#build-commands for details.
 	-modcacherw
 		leave newly-created directories in the module cache read-write

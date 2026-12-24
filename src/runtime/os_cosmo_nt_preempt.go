@@ -25,6 +25,9 @@ var ntSuspendLock mutex
 // ntExiting is set when the process is exiting (under ntSuspendLock).
 var ntExiting uint32
 
+// ntThreadPausedLockRank marks this thread as holding a lock while it has another thread paused.
+const ntThreadPausedLockRank = lockRankLeafRank
+
 // ntDeadlock freezes a thread that lost the CreateThread-vs- ExitProcess race (ntNewosproc).
 var ntDeadlock mutex
 
@@ -142,6 +145,9 @@ func ntPreemptM(mp *m) {
 	// Serialize thread suspension.
 	lock(&ntSuspendLock)
 
+	// Signal handler rules are in effect. Do not acquire new locks.
+	acquireLockRankAndM(ntThreadPausedLockRank)
+
 	// Suspend the thread.
 	if int32(uint32(ntcall(ntSuspendThreadFn, thread, 0, 0, 0, 0, 0))) == -1 {
 		unlock(&ntSuspendLock)
@@ -149,6 +155,7 @@ func ntPreemptM(mp *m) {
 		ntPreemptExtRelease(mp)
 		// The thread no longer exists. This shouldn't be possible, but acknowledge the request.
 		ntPreemptAck(mp)
+		releaseLockRankAndM(ntThreadPausedLockRank)
 		return
 	}
 
@@ -176,6 +183,8 @@ func ntPreemptM(mp *m) {
 
 	ntcall(ntResumeThreadFn, thread, 0, 0, 0, 0, 0)
 	ntcall(ntCloseHandleFn, thread, 0, 0, 0, 0, 0)
+
+	releaseLockRankAndM(ntThreadPausedLockRank)
 
 	// The thread runs again, so a wait in osPreemptExtEnter can end.
 	ntFutexwakeup(&mp.preemptExtLock)

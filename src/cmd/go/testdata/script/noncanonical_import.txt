@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 env GO111MODULE=off
 
 ! go build canonical/d

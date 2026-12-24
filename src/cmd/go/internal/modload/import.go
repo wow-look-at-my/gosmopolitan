@@ -519,6 +519,10 @@ func importFromModules(ld *Loader, ctx context.Context, path string, rs *Require
 // Unlike QueryPattern, queryImport prefers to add a replaced version of a
 // module *before* checking the proxies for a version to add.
 func queryImport(ld *Loader, ctx context.Context, path string, rs *Requirements) (module.Version, error) {
+	if err := checkForkImport(ld, ctx, path, rs); err != nil {
+		return module.Version{}, err
+	}
+
 	// To avoid spurious remote fetches, try the latest replacement for each
 	// module (golang.org/issue/26241).
 	var mods []module.Version
@@ -669,6 +673,9 @@ func queryImport(ld *Loader, ctx context.Context, path string, rs *Requirements)
 				candidate0MissingVersion = v
 			}
 			continue
+		}
+		if name := ForkName(ld, ctx, c.Mod); name != "" {
+			return module.Version{}, &ForkImportError{Path: path, Fork: Fork{Name: name, Place: c.Mod}}
 		}
 		return c.Mod, nil
 	}

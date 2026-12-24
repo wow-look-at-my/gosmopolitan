@@ -29,11 +29,10 @@ cmp stderr list-expected
 # Try listing a package that imports a package
 # in a module without a requirement.
 go mod edit -droprequire example.com/badchain/a
-! go list -mod=mod m/use
-cmp stderr list-missing-expected
-
-! go list -mod=mod -test m/testuse
-cmp stderr list-missing-test-expected
+! go list -mod=mod -deps m/use
+stderr 'use.go:3:8: example.com/badchain/c is a fork of badchain.example.com/c, whose packages keep their names: import badchain.example.com/c'
+! go list -mod=mod -deps -test m/testuse
+stderr 'testuse_test.go:5:2: example.com/badchain/c is a fork of badchain.example.com/c'
 
 -- go.mod.orig --
 module m
@@ -82,29 +81,17 @@ func Test(t *testing.T) {}
 go: example.com/badchain/c@v1.1.0: parsing go.mod:
 	module declares its path as: badchain.example.com/c
 	        but was required as: example.com/badchain/c
+	to build badchain.example.com/c from this fork: go mod edit -replace=badchain.example.com/c=example.com/badchain/c@v1.1.0
 	restoring example.com/badchain/c@v1.0.0
 -- update-a-expected --
 go: example.com/badchain/a@upgrade (v1.1.0) indirectly requires example.com/badchain/c@v1.1.0: parsing go.mod:
 	module declares its path as: badchain.example.com/c
 	        but was required as: example.com/badchain/c
+	to build badchain.example.com/c from this fork: go mod edit -replace=badchain.example.com/c=example.com/badchain/c@v1.1.0
 -- list-expected --
 go: example.com/badchain/a@v1.1.0 requires
 	example.com/badchain/b@v1.1.0 requires
 	example.com/badchain/c@v1.1.0: parsing go.mod:
 	module declares its path as: badchain.example.com/c
 	        but was required as: example.com/badchain/c
--- list-missing-expected --
-go: finding module for package example.com/badchain/c
-go: found example.com/badchain/c in example.com/badchain/c v1.1.0
-go: m/use imports
-	example.com/badchain/c: example.com/badchain/c@v1.1.0: parsing go.mod:
-	module declares its path as: badchain.example.com/c
-	        but was required as: example.com/badchain/c
--- list-missing-test-expected --
-go: finding module for package example.com/badchain/c
-go: found example.com/badchain/c in example.com/badchain/c v1.1.0
-go: m/testuse tested by
-	m/testuse.test imports
-	example.com/badchain/c: example.com/badchain/c@v1.1.0: parsing go.mod:
-	module declares its path as: badchain.example.com/c
-	        but was required as: example.com/badchain/c
+	to build badchain.example.com/c from this fork: go mod edit -replace=badchain.example.com/c=example.com/badchain/c@v1.1.0

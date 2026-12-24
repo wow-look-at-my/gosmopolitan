@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Go should refuse to build code that is too new according to go.mod.
 
 # go.mod too new

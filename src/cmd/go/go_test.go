@@ -115,6 +115,8 @@ func TestMain(m *testing.M) {
 		if v := os.Getenv("TESTGO_GOSUMDB"); v != "" {
 			cfg.GOSUMDB = v
 		}
+		// Only the modules of GOROOT have a vendor directory. This lets a script test it on a small module.
+		cfg.TestVendor = os.Getenv("TESTGO_VENDOR") != ""
 		if v := os.Getenv("TESTGO_TOOLCHAIN_VERSION"); v != "" {
 			work.ToolchainVersion = v
 		}

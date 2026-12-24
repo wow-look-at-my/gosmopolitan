@@ -38,6 +38,7 @@ func init() {
 }
 
 func TestRootOpenatFallback(t *testing.T) {
+	t.Serial("windows.TestOpenatFallback changes how every no-follow open in this process works")
 	windows.TestOpenatFallback = true
 	t.Cleanup(func() { windows.TestOpenatFallback = false })
 

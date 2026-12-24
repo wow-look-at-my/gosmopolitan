@@ -28,6 +28,7 @@ import (
 
 func setPolicy(t *testing.T, kex, auth string) {
 	t.Helper()
+	t.Serial("kexPolicy and authPolicy are package variables that every handshake in this process reads")
 	for _, v := range []string{kex, auth} {
 		if v != "all" && v != "no256ecc" && v != "pq" {
 			t.Fatalf("unknown policy %q", v)

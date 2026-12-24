@@ -43,6 +43,8 @@ const (
 	linuxAF_INET  = 2
 	linuxAF_INET6 = 10
 	appleAF_INET6 = 30
+	// appleAF_SYSTEM is the family of the control sockets of a Mac, such as the ones that make a utun interface.
+	appleAF_SYSTEM = 32
 )
 
 // Linux encodes close-on-exec/nonblocking flags in the socket type argument
@@ -54,6 +56,12 @@ const (
 	fdCLOEXEC = 1 // FD_CLOEXEC, same on both systems
 )
 
+// The option of a utun control socket that names its interface. A program passes both numbers as Apple has them.
+const (
+	appleSYSPROTO_CONTROL = 2
+	appleUTUN_OPT_IFNAME  = 2
+)
+
 // appleSO_NOSIGPIPE suppresses SIGPIPE on writes to a broken socket.
 const appleSO_NOSIGPIPE = 0x1022
 
@@ -62,7 +70,7 @@ const appleSO_NOSIGPIPE = 0x1022
 //go:nosplit
 func darwinSockFamilyToApple(f uint16) (byte, bool) {
 	switch f {
-	case 0, linuxAF_UNIX, linuxAF_INET:
+	case 0, linuxAF_UNIX, linuxAF_INET, appleAF_SYSTEM:
 		return byte(f), true
 	case linuxAF_INET6:
 		return appleAF_INET6, true
@@ -441,6 +449,10 @@ func darwinSockoptXlat(level, name uintptr) (alevel, aname uintptr, ok bool) {
 			return appleSOL_SOCKET, 0x1005, true
 		case 30: // SO_ACCEPTCONN
 			return appleSOL_SOCKET, 0x0002, true
+		}
+	case appleSYSPROTO_CONTROL:
+		if name == appleUTUN_OPT_IFNAME {
+			return level, name, true
 		}
 	case 6: // IPPROTO_TCP
 		switch name {

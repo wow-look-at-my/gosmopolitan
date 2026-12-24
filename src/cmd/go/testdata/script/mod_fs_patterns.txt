@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 env GO111MODULE=on
 
 # File system pattern searches should skip sub-modules and vendor directories.

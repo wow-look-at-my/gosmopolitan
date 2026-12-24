@@ -118,6 +118,7 @@ func main() {}`
 }
 
 func TestLdobjRejectsGoObjectAndUnknownSyso(t *testing.T) {
+	t.Serial("nerrors, unknownObjFormat and the -f flag steer every object load in this process")
 	dir := t.TempDir()
 
 	// 1. A .syso member disguised as a Go object containing $$ // cgo JSON directives.
@@ -180,6 +181,7 @@ func TestLdobjRejectsGoObjectAndUnknownSyso(t *testing.T) {
 }
 
 func TestSetCgoAttrValidatesExtnameAndDynlinker(t *testing.T) {
+	t.Serial("interpreter is one path for the whole linker, and this resets the shared error count")
 	oldErrors := nerrors
 	oldInterp := interpreter
 	defer func() {
@@ -247,6 +249,7 @@ func TestSetCgoAttrValidatesExtnameAndDynlinker(t *testing.T) {
 }
 
 func TestPEImportedDLLsValidation(t *testing.T) {
+	t.Serial("dr heads the one list of imported libraries that the PE writer walks")
 	oldDr := dr
 	oldErrors := nerrors
 	defer func() {

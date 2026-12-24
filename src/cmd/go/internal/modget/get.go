@@ -73,6 +73,14 @@ To remove a dependency on a module and downgrade modules that require it:
 
 	go get example.com/mod@none
 
+To build a dependency from a fork of it, name the path of the fork:
+
+	go get example.com/fork
+
+The fork keeps the module line of the original in its go.mod file, and every
+import keeps its path. Get records the fork as a replace line. With @none it
+drops that line, and the original builds again.
+
 To upgrade the minimum required Go version to the latest released Go version:
 
 	go get go@latest
@@ -322,6 +330,7 @@ func runGet(ctx context.Context, cmd *base.Command, args []string) {
 	}
 
 	dropToolchain, queries := parseArgs(moduleLoader, ctx, args)
+	queries = dropForks(moduleLoader, ctx, queries)
 	opts := modload.WriteOpts{
 		DropToolchain: dropToolchain,
 	}
@@ -331,6 +340,7 @@ func runGet(ctx context.Context, cmd *base.Command, args []string) {
 		}
 	}
 
+resolve:
 	r := newResolver(moduleLoader, ctx, queries)
 	r.performLocalQueries(moduleLoader, ctx)
 	r.performPathQueries(moduleLoader, ctx)
@@ -366,6 +376,10 @@ func runGet(ctx context.Context, cmd *base.Command, args []string) {
 			continue
 		}
 
+		if len(r.forks)+len(r.moved) > 0 {
+			break
+		}
+
 		// When we load imports, we detect the following conditions:
 		//
 		// - missing transitive dependencies that need to be resolved from outside the
@@ -388,6 +402,11 @@ func runGet(ctx context.Context, cmd *base.Command, args []string) {
 		}
 
 		break
+	}
+
+	if len(r.forks)+len(r.moved) > 0 {
+		queries = r.useForks(moduleLoader, ctx, queries)
+		goto resolve
 	}
 
 	r.checkWildcardVersions(moduleLoader, ctx)
@@ -536,6 +555,9 @@ type resolver struct {
 	work *par.Queue
 
 	matchInModuleCache par.ErrCache[matchInModuleKey, []string]
+
+	forks map[*query]modload.Fork // queries that name a fork by its place
+	moved map[*query]string       // queries that name the plain repository of a fork, with the path that has its major version
 }
 
 type versionReason struct {
@@ -1365,6 +1387,10 @@ func (r *resolver) resolveQueries(ld *modload.Loader, ctx context.Context, queri
 			unresolved := q.candidates[:0]
 
 			for _, cs := range q.candidates {
+				if cs.err != nil && r.moveToMajor(ld, ctx, q) {
+					resolved++
+					continue
+				}
 				if cs.err != nil {
 					reportError(q, cs.err)
 					resolved++
@@ -1385,7 +1411,9 @@ func (r *resolver) resolveQueries(ld *modload.Loader, ctx context.Context, queri
 				if isPackage {
 					q.matchesPackages = true
 				}
-				r.resolve(ld, q, m)
+				if !r.foundFork(ld, ctx, q, m) {
+					r.resolve(ld, q, m)
+				}
 				resolved++
 			}
 
@@ -1396,6 +1424,9 @@ func (r *resolver) resolveQueries(ld *modload.Loader, ctx context.Context, queri
 		if resolved == prevResolved {
 			break // No unambiguous candidate remains.
 		}
+	}
+	if len(r.forks)+len(r.moved) > 0 {
+		return false
 	}
 
 	if resolved > 0 {
@@ -2055,4 +2086,3 @@ func isNoSuchPackageVersion(err error) bool {
 	_, ok := errors.AsType[*modload.PackageNotInModuleError](err)
 	return ok
 }
-
