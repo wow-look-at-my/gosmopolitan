@@ -491,6 +491,8 @@ func darwinSockoptXlat(level, name uintptr) (alevel, aname uintptr, ok bool) {
 			return 41, 13, true
 		case 26: // IPV6_V6ONLY
 			return 41, 27, true
+		case 67: // IPV6_TCLASS
+			return 41, 36, true
 		}
 	}
 	return 0, 0, false
