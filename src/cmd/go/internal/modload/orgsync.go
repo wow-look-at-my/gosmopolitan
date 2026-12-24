@@ -6,6 +6,8 @@
 package modload
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"cmd/go/internal/cfg"
@@ -72,15 +74,19 @@ func collectOrgDeclared(ld *Loader, roots []module.Version) map[string]string {
 	return decl
 }
 
-// orgSyncAllows reports whether m, or its go.mod file, is at the version an
-// org module declares. A readonly run may then verify its checksum against the
-// checksum database and record it.
+// orgSyncAllows reports whether an org module declares the version of m, or of
+// its go.mod file, in a require line or as the place of a fork. A readonly
+// run may then verify its checksum against the checksum database and record it.
 func orgSyncAllows(ld *Loader, m module.Version) bool {
 	if !orgSyncing(ld) || orgmod.IsOrg(m.Path) {
 		return false
 	}
 	version := strings.TrimSuffix(m.Version, "/go.mod")
-	return version != "" && orgDeclared(ld, m.Path) == version
+	if version == "" {
+		return false
+	}
+	place := module.Version{Path: m.Path, Version: version}
+	return orgDeclared(ld, m.Path) == version || slices.Contains(slices.Collect(maps.Values(ld.orgForks)), place)
 }
 
 // orgOnlyChange reports whether modFile differs from i only by indirect

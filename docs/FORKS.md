@@ -34,7 +34,7 @@ A module has a name, which its `go.mod` file declares. It has a place, which is 
 
 ## Forks of dependencies
 
-The `replace` lines of an org module that name a fork reach each build that uses the module. The user of the module writes nothing. A `replace` line of the main module comes first. Org modules with multiple forks of one library are an error until the main module picks one.
+The `replace` lines of an org module that name a fork reach each build that uses the module. The user of the module writes nothing. A build records the checksum of such a fork in `go.sum` by itself, unless it has an explicit `-mod` flag. A `replace` line of the main module comes first. Org modules with multiple forks of one library are an error until the main module picks one.
 
 A module outside the org cannot do that. Its `replace` lines stay its own, as upstream. If they did not, any dependency can swap a library of the whole program. When such a module requires a fork by its place, the error has the `go mod edit` command that takes the fork over.
 
