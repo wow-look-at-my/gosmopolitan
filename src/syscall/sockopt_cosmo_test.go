@@ -6,6 +6,7 @@
 package syscall_test
 
 import (
+	"runtime"
 	"syscall"
 	"testing"
 )
@@ -35,6 +36,33 @@ func TestCosmoIPOptionValues(t *testing.T) {
 		if one.got != one.want {
 			t.Errorf("%s = %#x, want %#x", one.name, one.got, one.want)
 		}
+	}
+}
+
+// TestTrafficClassOfASocket sets the traffic class of each family, and reads it back from the kernel of the host.
+func TestTrafficClassOfASocket(t *testing.T) {
+	if runtime.CosmoHostOS() == "windows" {
+		t.Skip("a Windows host takes no traffic class from a socket option")
+	}
+	for _, one := range []struct {
+		name                  string
+		family, level, option int
+	}{
+		{"IP_TOS", syscall.AF_INET, syscall.IPPROTO_IP, syscall.IP_TOS},
+		{"IPV6_TCLASS", syscall.AF_INET6, syscall.IPPROTO_IPV6, syscall.IPV6_TCLASS},
+	} {
+		fd, err := syscall.Socket(one.family, syscall.SOCK_STREAM, 0)
+		if err != nil {
+			t.Errorf("%s: %v", one.name, err)
+			continue
+		}
+		const class = 0x20
+		if err := syscall.SetsockoptInt(fd, one.level, one.option, class); err != nil {
+			t.Errorf("set %s: %v", one.name, err)
+		} else if got, err := syscall.GetsockoptInt(fd, one.level, one.option); err != nil || got != class {
+			t.Errorf("%s = %#x, %v, want %#x", one.name, got, err, class)
+		}
+		syscall.Close(fd)
 	}
 }
 
