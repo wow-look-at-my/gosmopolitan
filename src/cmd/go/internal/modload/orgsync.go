@@ -74,9 +74,9 @@ func collectOrgDeclared(ld *Loader, roots []module.Version) map[string]string {
 	return decl
 }
 
-// orgSyncAllows reports whether an org module declares the version of m, or of
-// its go.mod file, in a require line or as the place of a fork. A readonly
-// run may then verify its checksum against the checksum database and record it.
+// orgSyncAllows reports whether an org module declares the version of m, in a
+// require line or as the place of a fork. The version can be that of its go.mod file.
+// A readonly run may then verify the checksum against the checksum database and record it.
 func orgSyncAllows(ld *Loader, m module.Version) bool {
 	if !orgSyncing(ld) || orgmod.IsOrg(m.Path) {
 		return false
