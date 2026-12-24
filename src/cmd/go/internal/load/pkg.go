@@ -3521,6 +3521,18 @@ func PackagesAndErrorsOutsideModule(ld *modload.Loader, ctx context.Context, opt
 	noneSelected := func(path string) (version string) { return "none" }
 	qrs, err := modload.QueryPackages(ld, ctx, patterns[0], version, noneSelected, allowed)
 	if err != nil {
+		if fork, path := modload.MajorFork(ld, ctx, patterns[0], version); path != "" {
+			// The place of the fork ends in the major version of its name.
+			plain := pathpkg.Dir(fork.Place.Path)
+			for i, p := range patterns {
+				if str.HasPathPrefix(p, plain) {
+					patterns[i] = fork.Place.Path + p[len(plain):]
+				}
+			}
+			qrs, err = modload.QueryPackages(ld, ctx, patterns[0], version, noneSelected, allowed)
+		}
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", args[0], err)
 	}
 	rootMod := qrs[0].Mod

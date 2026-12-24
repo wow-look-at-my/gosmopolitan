@@ -62,6 +62,24 @@ func (r *resolver) foundFork(ld *modload.Loader, ctx context.Context, q *query, 
 	return true
 }
 
+// moveToMajor reports whether q found nothing because it names the plain
+// repository of a fork whose name ends in a major version. It records the path
+// to ask for, for useForks.
+func (r *resolver) moveToMajor(ld *modload.Loader, ctx context.Context, q *query) bool {
+	if q.patternIsLocal || q.isWildcard() || q.version == "none" || q.pattern == "all" {
+		return false
+	}
+	_, path := modload.MajorFork(ld, ctx, q.pattern, q.version)
+	if path == "" {
+		return false
+	}
+	if r.moved == nil {
+		r.moved = map[*query]string{}
+	}
+	r.moved[q] = path
+	return true
+}
+
 // useForks puts the forks that the queries found in go.mod, and returns the
 // queries with the names of their packages in place of the paths of the forks.
 func (r *resolver) useForks(ld *modload.Loader, ctx context.Context, queries []*query) []*query {
@@ -82,6 +100,11 @@ func (r *resolver) useForks(ld *modload.Loader, ctx context.Context, queries []*
 				version = modload.ZeroVersion(fork.Name)
 			}
 			arg = fork.Rename(q.pattern) + "@" + version
+		}
+		if path := r.moved[q]; path != "" {
+			if arg = path; q.rawVersion != "" {
+				arg += "@" + q.rawVersion
+			}
 		}
 		renamed, err := newQuery(ld, arg)
 		if err != nil {

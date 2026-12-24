@@ -47,6 +47,35 @@ func OrgForkBranch(path, rev string) (string, error) {
 	return rev, nil
 }
 
+// MajorFork finds the fork whose plain repository has path in it, when the name
+// of the fork ends in a major version. The place of such a fork ends in it too,
+// as the module system asks for in the path of its versions. It returns the fork
+// with no version, and path with the major version in it, or "" for any other
+// path. It reads repositories, so it is for a path that failed to resolve.
+func MajorFork(ld *Loader, ctx context.Context, path, rev string) (Fork, string) {
+	for plain := path; strings.Contains(plain, "/"); plain = plain[:strings.LastIndexByte(plain, '/')] {
+		name, err := ld.Fetcher().NameAt(ctx, plain, rev)
+		if err != nil || name == "" {
+			continue
+		}
+		base, major, ok := module.SplitPathVersion(name)
+		_, placed, _ := module.SplitPathVersion(plain)
+		if !ok || !strings.HasPrefix(major, "/") || placed != "" || base == plain {
+			return Fork{}, ""
+		}
+		place := plain + major
+		return Fork{Name: name, Place: module.Version{Path: place}}, place + strings.TrimPrefix(path, plain)
+	}
+	return Fork{}, ""
+}
+
+// isPlace reports whether asked is the place of a fork, or the plain repository
+// of a place that ends in a major version.
+func isPlace(place, asked string) bool {
+	base, major, ok := module.SplitPathVersion(place)
+	return place == asked || ok && strings.HasPrefix(major, "/") && base == asked
+}
+
 // setBranch makes branch the one that a line of go.mod names.
 func setBranch(line *modfile.Line, branch string) {
 	line.Suffix = slices.DeleteFunc(line.Suffix, func(c modfile.Comment) bool { return orgmod.Branch([]string{c.Token}) != "" })
@@ -100,7 +129,7 @@ func HasForkAt(ld *Loader, place string) bool {
 }
 
 func isForkAt(r *modfile.Replace, place string) bool {
-	return r.New.Path == place && r.New.Version != "" && r.Old.Path != place
+	return isPlace(r.New.Path, place) && r.New.Version != "" && r.Old.Path != place
 }
 
 // recordForks puts each fork that modFile requires by its place into the form
@@ -112,7 +141,9 @@ func recordForks(ld *Loader, ctx context.Context, modFile *modfile.File) (change
 	for _, place := range ld.dropForks {
 		for _, r := range slices.Clone(modFile.Replace) {
 			if isForkAt(r, place) {
-				modFile.DropReplace(r.Old.Path, r.Old.Version)
+				name := r.Old.Path // DropReplace clears r
+				modFile.DropReplace(name, r.Old.Version)
+				dropZeroRequire(modFile, name)
 				changed = true
 			}
 		}
@@ -141,6 +172,12 @@ func recordForks(ld *Loader, ctx context.Context, modFile *modfile.File) (change
 			continue
 		}
 		name := ForkName(ld, ctx, place)
+		if name == "" && orgmod.IsOrg(place.Path) {
+			if _, err := resolveOrgRequire(ld, ctx, place); err != nil {
+				fork, _ := MajorFork(ld, ctx, place.Path, orgNamedBranch(ld, place.Path))
+				name, place = fork.Name, orgmod.PlaceholderModule(fork.Place)
+			}
+		}
 		if name == "" {
 			continue
 		}
@@ -150,7 +187,7 @@ func recordForks(ld *Loader, ctx context.Context, modFile *modfile.File) (change
 				return false, fmt.Errorf("go.mod requires %s, which is a fork of %s, and replaces %s with %s: keep one of them", place.Path, name, name, other.New.Path)
 			}
 		}
-		modFile.DropRequire(place.Path)
+		modFile.DropRequire(r.Mod.Path)
 		requireName(modFile, name, indirect)
 		changed = true
 		if HasForkAt(ld, place.Path) {
@@ -172,6 +209,16 @@ func recordForks(ld *Loader, ctx context.Context, modFile *modfile.File) (change
 // replaceLine returns the line that replaces name, which has to be there.
 func replaceLine(modFile *modfile.File, name string) *modfile.Line {
 	return modFile.Replace[slices.IndexFunc(modFile.Replace, func(r *modfile.Replace) bool { return r.Old.Path == name })].Syntax
+}
+
+// dropZeroRequire drops the requirement on name that only a fork of it meets.
+func dropZeroRequire(modFile *modfile.File, name string) {
+	for _, r := range modFile.Require {
+		if r.Mod.Path == name && r.Mod.Version == ZeroVersion(name) && !orgmod.IsOrg(name) {
+			modFile.DropRequire(name)
+			return
+		}
+	}
 }
 
 func requireName(modFile *modfile.File, name string, indirect bool) {
@@ -302,7 +349,7 @@ func (ld *Loader) SetOrgForks(ctx context.Context, required []module.Version) er
 func forkAt(ld *Loader, place string) string {
 	find := func(replace map[module.Version]module.Version) string {
 		for old, new := range replace {
-			if new.Path == place && new.Version != "" && old.Path != place && ForkName(ld, context.TODO(), new) == old.Path {
+			if isPlace(new.Path, place) && new.Version != "" && old.Path != place && ForkName(ld, context.TODO(), new) == old.Path {
 				return old.Path
 			}
 		}

@@ -46,6 +46,12 @@ grep '^replace rsc.io/quote => example.com/fork/quote v1.5.3$' go.mod
 go run .
 stdout 'Hello from the fork. And more.'
 
+# Without the fork, nothing is left of a requirement that only it met.
+cp go.mod fork.mod
+go get example.com/fork/quote@none
+! grep 'quote' go.mod
+cp fork.mod go.mod
+
 # A require line on the path of the fork means the same. A build takes it as it
 # is, and tidy writes the usual form.
 cd $WORK/byhand

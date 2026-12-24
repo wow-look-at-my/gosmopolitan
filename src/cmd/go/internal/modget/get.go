@@ -376,7 +376,7 @@ resolve:
 			continue
 		}
 
-		if len(r.forks) > 0 {
+		if len(r.forks)+len(r.moved) > 0 {
 			break
 		}
 
@@ -404,7 +404,7 @@ resolve:
 		break
 	}
 
-	if len(r.forks) > 0 {
+	if len(r.forks)+len(r.moved) > 0 {
 		queries = r.useForks(moduleLoader, ctx, queries)
 		goto resolve
 	}
@@ -557,6 +557,7 @@ type resolver struct {
 	matchInModuleCache par.ErrCache[matchInModuleKey, []string]
 
 	forks map[*query]modload.Fork // queries that name a fork by its place
+	moved map[*query]string       // queries that name the plain repository of a fork, with the path that has its major version
 }
 
 type versionReason struct {
@@ -1386,6 +1387,10 @@ func (r *resolver) resolveQueries(ld *modload.Loader, ctx context.Context, queri
 			unresolved := q.candidates[:0]
 
 			for _, cs := range q.candidates {
+				if cs.err != nil && r.moveToMajor(ld, ctx, q) {
+					resolved++
+					continue
+				}
 				if cs.err != nil {
 					reportError(q, cs.err)
 					resolved++
@@ -1420,7 +1425,7 @@ func (r *resolver) resolveQueries(ld *modload.Loader, ctx context.Context, queri
 			break // No unambiguous candidate remains.
 		}
 	}
-	if len(r.forks) > 0 {
+	if len(r.forks)+len(r.moved) > 0 {
 		return false
 	}
 

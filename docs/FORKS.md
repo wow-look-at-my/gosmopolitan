@@ -25,6 +25,9 @@ A module has a name, which its `go.mod` file declares. It has a place, which is 
 | `go list -m PLACE`, `go mod download PLACE` | takes the place for the name |
 | `import "PLACE/pkg"` | fails, and the error has the import path to use |
 
+- `go get PLACE@BRANCH` of an org repository writes `// branch=BRANCH` on the `replace` line, since the build of an org repository follows a branch. A version or a commit there is an error.
+- The name of a library can end in a major version, such as `/v2`. Take the plain repository of the fork then. `go get` adds the version to the place, which the module system asks for.
+- The generators of a fork run by the rule for its name (docs/GENDEP.md). The fork has the generated files of the original in its repository.
 - `go get` prints `building NAME from its fork PLACE`.
 - A comment on the `require` line, such as `// branch=NAME`, moves to the `replace` line.
 - A module that the build has already under its path is no fork when a new version changes its name. That is a rename. The error says so.
@@ -37,7 +40,7 @@ A module outside the org cannot do that. Its `replace` lines stay its own, as up
 
 ## No copies
 
-The code is `src/cmd/go/internal/modload/vendored.go`.
+A build refuses a `vendor` directory with Go code in it. `go mod vendor` and `-mod=vendor` fail. GOPATH mode refuses an import that resolves to a copy. The code is `src/cmd/go/internal/modload/vendored.go`.
 
 - The commands that only read and write `go.mod` still run next to a copy, such as `go mod tidy`.
 - A `vendor` directory of another language is left alone.
