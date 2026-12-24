@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # For 1.23+, vendored packages that are missing in modules.txt should result in an error.
 cp incorrect_modules.txt vendor/modules.txt
 # incorrect_modules is missing foo.com/internal/bar/b so the build should fail.

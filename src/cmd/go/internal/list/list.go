@@ -126,7 +126,7 @@ to -f '{{.ImportPath}}'. The struct being passed to the template is:
         DepsErrors []*PackageError // errors loading dependencies
     }
 
-Packages stored in vendor directories report an ImportPath that includes the
+Packages in the vendor directories of the Go source tree report an ImportPath with the
 path to the vendor directory (for example, "d/vendor/p" instead of "p"),
 so that the ImportPath uniquely identifies a given copy of a package.
 The Imports, Deps, TestImports, and XTestImports lists also contain these

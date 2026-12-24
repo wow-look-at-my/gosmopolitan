@@ -429,6 +429,10 @@ func toolTags() []string {
 // GOWASI=wasmedgesock defines the wasip1.wasmedgesock build tag.
 func gogoosTags() []string {
 	switch GOOS {
+	case "cosmo":
+		// runtime.CosmoDarwinLibrary is there. A module that also builds with an
+		// older toolchain puts its use behind this tag.
+		return []string{GOOS + ".darwinlibrary"}
 	case "wasip1":
 		var list []string
 		if GOWASI.WasmEdgeSock {

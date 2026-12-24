@@ -192,10 +192,9 @@
 //		build code that will be linked against shared libraries previously
 //		created with -buildmode=shared.
 //	-mod mode
-//		module download mode to use: readonly, vendor, or mod.
-//		By default, if a vendor directory is present and the go version in go.mod
-//		is 1.14 or higher, the go command acts as if -mod=vendor were set.
-//		Otherwise, the go command acts as if -mod=readonly were set.
+//		module download mode to use: readonly or mod. The default is readonly.
+//		The go command builds no copy of a dependency, so -mod=vendor is an
+//		error outside the Go source tree, and so is a vendor directory.
 //		See https://go.dev/ref/mod#build-commands for details.
 //	-modcacherw
 //		leave newly-created directories in the module cache read-write
@@ -701,6 +700,14 @@
 //
 //	go get example.com/mod@none
 //
+// To build a dependency from a fork of it, name the path of the fork:
+//
+//	go get example.com/fork
+//
+// The fork keeps the module line of the original in its go.mod file, and every
+// import keeps its path. Get records the fork as a replace line. With @none it
+// drops that line, and the original builds again.
+//
 // To upgrade the minimum required Go version to the latest released Go version:
 //
 //	go get go@latest
@@ -912,7 +919,7 @@
 //	    DepsErrors []*PackageError // errors loading dependencies
 //	}
 //
-// Packages stored in vendor directories report an ImportPath that includes the
+// Packages in the vendor directories of the Go source tree report an ImportPath with the
 // path to the vendor directory (for example, "d/vendor/p" instead of "p"),
 // so that the ImportPath uniquely identifies a given copy of a package.
 // The Imports, Deps, TestImports, and XTestImports lists also contain these
@@ -1147,7 +1154,7 @@
 //	graph       print module requirement graph
 //	init        initialize new module in current directory
 //	tidy        add missing and remove unused modules
-//	vendor      make vendored copy of dependencies
+//	vendor      copy the dependencies of the Go source tree
 //	verify      verify dependencies have expected content
 //	why         explain why packages or modules are needed
 //
@@ -1431,11 +1438,16 @@
 //
 // See https://go.dev/ref/mod#go-mod-tidy for more about 'go mod tidy'.
 //
-// # Make vendored copy of dependencies
+// # Copy the dependencies of the Go source tree
 //
 // Usage:
 //
 //	go mod vendor [-e] [-v] [-o outdir]
+//
+// Vendor works in the modules of the Go source tree alone, which build before
+// there is a module cache. In any other module it is an error, and so is a
+// vendor directory. To change a dependency, fork its repository. See
+// 'go help get'.
 //
 // Vendor resets the main module's vendor directory to include all packages
 // needed to build and test all the main module's packages.
@@ -2593,43 +2605,9 @@
 //
 // # GOPATH mode vendor directories
 //
-// In GOPATH mode, code below a directory named "vendor" is importable only
-// by code in the directory tree rooted at the parent of "vendor",
-// and only using an import path that omits the prefix up to and
-// including the vendor element.
-//
-// Here's the example from the previous section,
-// but with the "internal" directory renamed to "vendor"
-// and a new foo/vendor/crash/bang directory added:
-//
-//	/home/user/go/
-//	    src/
-//	        crash/
-//	            bang/              (go code in package bang)
-//	                b.go
-//	        foo/                   (go code in package foo)
-//	            f.go
-//	            bar/               (go code in package bar)
-//	                x.go
-//	            vendor/
-//	                crash/
-//	                    bang/      (go code in package bang)
-//	                        b.go
-//	                baz/           (go code in package baz)
-//	                    z.go
-//	            quux/              (go code in package main)
-//	                y.go
-//
-// The same visibility rules apply as for internal, but the code
-// in z.go is imported as "baz", not as "foo/vendor/baz".
-//
-// Code in GOPATH mode vendor directories deeper in the source tree shadows
-// code in higher directories. Within the subtree rooted at foo, an import
-// of "crash/bang" resolves to "foo/vendor/crash/bang", not the
-// top-level "crash/bang".
-//
-// Code in GOPATH mode vendor directories is not subject to
-// GOPATH mode import path checking (see 'go help importpath').
+// A directory named "vendor" holds copies of dependencies, and a copy does not
+// build. An import that resolves to one is an error in GOPATH mode as well.
+// To change a dependency, fork its repository. See 'go help get'.
 //
 // In GOPATH mode, the default GODEBUG values built into a binary
 // will be the same GODEBUG values as when a module specifies
@@ -2637,11 +2615,6 @@
 // GODEBUG environment variable must be set to override those values.
 // This also means that the standard library tests will not run
 // properly with GO111MODULE=off.
-//
-// See https://go.dev/s/go15vendor for details.
-//
-// See https://go.dev/ref/mod#vendoring for details about vendoring in
-// module mode.
 //
 // # Module proxy protocol
 //

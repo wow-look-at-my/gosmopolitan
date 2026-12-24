@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 env GO111MODULE=off
 
 go list -f '{{join .TestImports "\n"}}' github.com/rsc/go-get-issue-11864/t

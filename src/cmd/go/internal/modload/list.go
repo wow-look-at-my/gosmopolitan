@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"cmd/go/internal/base"
@@ -133,6 +134,13 @@ func listModules(ld *Loader, ctx context.Context, rs *Requirements, args []strin
 			ms = append(ms, moduleInfo(ld, ctx, rs, m, mode, reuse))
 		}
 		return rs, ms, nil
+	}
+
+	args = slices.Clone(args)
+	for i, arg := range args {
+		if name := forkAt(ld, arg); name != "" {
+			args[i] = name
+		}
 	}
 
 	needFullGraph := false

@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Tests the behavior of the -modfile flag in commands that support it.
 # The go.mod file exists but should not be read or written.
 # Same with go.sum.

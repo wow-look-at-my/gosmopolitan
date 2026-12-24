@@ -75,6 +75,12 @@ env GOWASM=satconv
 go list -f '{{context.ToolTags}}'
 stdout 'wasm.satconv'
 
+env GOOS=cosmo
+env GOARCH=arm64
+env GOWASM=
+go list -f '{{context.ToolTags}}'
+stdout 'cosmo.darwinlibrary'
+
 -- go.mod --
 module m
 

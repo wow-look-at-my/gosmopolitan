@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # https://golang.org/issue/36876: As of Go 1.17, vendor/modules.txt should
 # indicate the language version used by each dependency.
 

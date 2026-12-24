@@ -1,0 +1,269 @@
+# The org forks a library: the repository has a name of its own, and its go.mod
+# file keeps the name of the library. The build follows the branch of the fork,
+# and a user of an org module that needs the fork gets it with no line of its own.
+
+[!git] skip
+
+# Every org repository is a local file:// clone behind an insteadOf rule.
+env TESTGOVCSREMOTE=
+env GIT_CONFIG_GLOBAL=$WORK${/}home${/}gopher${/}.gitconfig
+env HOME=$WORK${/}home${/}gopher
+env GIT_ALLOW_PROTOCOL=file
+env GOPRIVATE=github.com/wow-look-at-my
+[!GOOS:windows] exec git config --global 'url.file://'$WORK'/repos/.insteadOf' 'https://github.com/wow-look-at-my/'
+[GOOS:windows]  exec git config --global 'url.file:///'$WORK'/repos/.insteadOf' 'https://github.com/wow-look-at-my/'
+
+env GIT_AUTHOR_NAME='Go Gopher'
+env GIT_AUTHOR_EMAIL='gopher@golang.org'
+env GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME
+env GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
+env GIT_AUTHOR_DATE=2026-01-02T03:04:05Z
+env GIT_COMMITTER_DATE=2026-01-02T03:04:05Z
+
+cd $WORK/repos/go-quote
+exec git init
+exec git add -A
+exec git commit -m 'our quote'
+exec git branch -m main
+
+cd $WORK/repos/alpha
+exec git init
+exec git add -A
+exec git commit -m 'alpha on our quote'
+exec git branch -m main
+
+cd $WORK/repos/other-quote
+exec git init
+exec git add -A
+exec git commit -m 'another quote'
+exec git branch -m main
+
+cd $WORK/repos/beta
+exec git init
+exec git add -A
+exec git commit -m 'beta on the other quote'
+exec git branch -m main
+
+# go get takes the repository, and go.mod keeps the placeholder.
+cd $WORK/m
+go get github.com/wow-look-at-my/go-quote
+grep '^replace rsc.io/quote => github.com/wow-look-at-my/go-quote v0.0.0$' go.mod
+go run .
+stdout 'our hello'
+go mod tidy
+cp go.mod $WORK/tidy.mod
+go build -mod=readonly .
+cmp go.mod $WORK/tidy.mod
+! grep 'wow-look-at-my' go.sum
+
+# A new commit of the fork reaches the next build, and go.mod stays as it is.
+cd $WORK/repos/go-quote
+cp $WORK/newer.go quote.go
+env GIT_AUTHOR_DATE=2026-01-03T03:04:05Z
+env GIT_COMMITTER_DATE=2026-01-03T03:04:05Z
+exec git commit -am 'our newer quote'
+cd $WORK/m
+go run .
+stdout 'our newer hello'
+cmp go.mod $WORK/tidy.mod
+
+# The branch in a go get goes on the replace line. The generators of the original
+# do not run, since the fork has the files they write.
+cd $WORK/repos/go-quote
+exec git checkout -b topic/next
+cp $WORK/topic.go quote.go
+exec git commit -am 'a quote on a branch'
+exec git checkout main
+cd $WORK/m
+go get github.com/wow-look-at-my/go-quote@topic/next
+stderr 'go-quote@v0.0.0-\S+ is a fork of rsc.io/quote and its go.mod carries no //go:gendep line, so its generators do not run'
+grep '^replace rsc.io/quote => github.com/wow-look-at-my/go-quote v0.0.0 // branch=topic/next$' go.mod
+go run .
+stdout 'our quote on a branch'
+go mod tidy
+go get github.com/wow-look-at-my/go-quote
+grep '// branch=topic/next$' go.mod
+go get github.com/wow-look-at-my/go-quote@main
+grep '^replace rsc.io/quote => github.com/wow-look-at-my/go-quote v0.0.0 // branch=main$' go.mod
+go run .
+stdout 'our newer hello'
+
+# No build of an org repository stays at a version, so go get takes none.
+exec git -C $WORK/repos/go-quote tag v1.9.0
+! go get github.com/wow-look-at-my/go-quote@v1.9.0
+stderr 'a build follows a branch of github.com/wow-look-at-my/go-quote, so name a branch in place of v1.9.0'
+exec git -C $WORK/repos/go-quote tag -d v1.9.0
+cp $WORK/tidy.mod go.mod
+
+# A require line on the repository means the same, in a readonly build too, and
+# keeps the branch that it names.
+cd $WORK/byhand
+go run .
+stdout 'our newer hello'
+go mod tidy
+cmp go.mod go.mod.tidy
+
+# alpha builds with the fork, so a user of alpha does.
+cd $WORK/user
+go run .
+stdout 'alpha: our newer hello'
+go list -m rsc.io/quote
+stdout '=> github.com/wow-look-at-my/go-quote'
+! grep 'go-quote' go.mod
+
+# A replace line of the main module comes first.
+go mod edit -replace=rsc.io/quote=../local
+go run .
+stdout 'alpha: local hello'
+
+# Two org modules with two forks of one library need the main module to pick.
+cd $WORK/clash
+! go build .
+stderr 'alpha builds rsc.io/quote from github.com/wow-look-at-my/go-quote, and github.com/wow-look-at-my/beta builds it from github.com/wow-look-at-my/other-quote'
+stderr 'go mod edit -replace=rsc.io/quote=PLACE@VERSION'
+go mod edit -replace=rsc.io/quote=github.com/wow-look-at-my/other-quote@v0.0.0
+go run .
+stdout 'alpha: other hello'
+
+-- $WORK/home/gopher/.gitconfig --
+[user]
+	name = Go Gopher
+	email = gopher@golang.org
+-- $WORK/repos/go-quote/go.mod --
+module rsc.io/quote
+
+go 1.21
+-- $WORK/repos/go-quote/quote.go --
+package quote
+
+func Hello() string { return "our hello" }
+-- $WORK/newer.go --
+package quote
+
+func Hello() string { return "our newer hello" }
+-- $WORK/topic.go --
+package quote
+
+//go:generate go run no-such-generator.go
+
+func Hello() string { return "our quote on a branch" }
+-- $WORK/repos/other-quote/go.mod --
+module rsc.io/quote
+
+go 1.21
+-- $WORK/repos/other-quote/quote.go --
+package quote
+
+func Hello() string { return "other hello" }
+-- $WORK/repos/alpha/go.mod --
+module github.com/wow-look-at-my/alpha
+
+go 1.21
+
+require rsc.io/quote v1.5.2
+
+replace rsc.io/quote => github.com/wow-look-at-my/go-quote v0.0.0
+-- $WORK/repos/alpha/alpha.go --
+package alpha
+
+import "rsc.io/quote"
+
+func Name() string { return "alpha: " + quote.Hello() }
+-- $WORK/repos/beta/go.mod --
+module github.com/wow-look-at-my/beta
+
+go 1.21
+
+require github.com/wow-look-at-my/other-quote v0.0.0
+-- $WORK/repos/beta/beta.go --
+package beta
+
+import "rsc.io/quote"
+
+func Name() string { return "beta: " + quote.Hello() }
+-- $WORK/m/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/m/main.go --
+package main
+
+import (
+	"fmt"
+
+	"rsc.io/quote"
+)
+
+func main() { fmt.Println(quote.Hello()) }
+-- $WORK/byhand/go.mod --
+module example.com/m
+
+go 1.21
+
+require github.com/wow-look-at-my/go-quote v0.0.0 // go-toolchain:branch=main
+-- $WORK/byhand/go.mod.tidy --
+module example.com/m
+
+go 1.21
+
+require rsc.io/quote v0.0.0-00010101000000-000000000000
+
+replace rsc.io/quote => github.com/wow-look-at-my/go-quote v0.0.0 // go-toolchain:branch=main
+-- $WORK/byhand/main.go --
+package main
+
+import (
+	"fmt"
+
+	"rsc.io/quote"
+)
+
+func main() { fmt.Println(quote.Hello()) }
+-- $WORK/local/go.mod --
+module rsc.io/quote
+
+go 1.21
+-- $WORK/local/quote.go --
+package quote
+
+func Hello() string { return "local hello" }
+-- $WORK/user/go.mod --
+module example.com/user
+
+go 1.21
+
+require github.com/wow-look-at-my/alpha v0.0.0
+
+require rsc.io/quote v1.5.2 // indirect
+-- $WORK/user/main.go --
+package main
+
+import (
+	"fmt"
+
+	"github.com/wow-look-at-my/alpha"
+)
+
+func main() { fmt.Println(alpha.Name()) }
+-- $WORK/clash/go.mod --
+module example.com/clash
+
+go 1.21
+
+require (
+	github.com/wow-look-at-my/alpha v0.0.0
+	github.com/wow-look-at-my/beta v0.0.0
+)
+
+require rsc.io/quote v1.5.2 // indirect
+-- $WORK/clash/main.go --
+package main
+
+import (
+	"fmt"
+
+	"github.com/wow-look-at-my/alpha"
+	"github.com/wow-look-at-my/beta"
+)
+
+func main() { fmt.Println(alpha.Name(), beta.Name()) }
