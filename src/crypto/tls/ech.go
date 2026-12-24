@@ -166,6 +166,9 @@ func pickECHConfig(list []echConfig) (*echConfig, hpke.PublicKey, hpke.KDF, hpke
 		if unsupportedExt {
 			continue
 		}
+		if !kexPolicyAllowsKEM(ec.KemID) {
+			continue
+		}
 		kem, err := hpke.NewKEM(ec.KemID)
 		if err != nil {
 			continue
@@ -313,6 +316,7 @@ func decodeInnerClientHello(outer *clientHelloMsg, encoded []byte) (*clientHello
 			recon.AddBytes(compressionMethods)
 		})
 		recon.AddUint16LengthPrefixed(func(recon *cryptobyte.Builder) {
+			var outerExtensionsSeen bool
 			for !extensions.Empty() {
 				var extension uint16
 				var extData cryptobyte.String
@@ -322,18 +326,30 @@ func decodeInnerClientHello(outer *clientHelloMsg, encoded []byte) (*clientHello
 					return
 				}
 				if extension == extensionECHOuterExtensions {
-					if !extData.ReadUint8LengthPrefixed(&extData) {
+					if outerExtensionsSeen {
+						recon.SetError(errors.New("tls: invalid outer extensions"))
+						return
+					}
+					outerExtensionsSeen = true
+					var outerExtensions cryptobyte.String
+					if !extData.ReadUint8LengthPrefixed(&outerExtensions) || !extData.Empty() ||
+						outerExtensions.Empty() {
 						recon.SetError(errors.New("tls: invalid inner client hello"))
 						return
 					}
+					// OuterExtensions reconstruction per RFC 9849, Appendix A.
+					// i scans the outer extensions in order and never rewinds,
+					// so a referenced type that is out of order or duplicated
+					// cannot be found again and is rejected.
 					var i int
-					for !extData.Empty() {
+					for !outerExtensions.Empty() {
 						var extType uint16
-						if !extData.ReadUint16(&extType) {
+						if !outerExtensions.ReadUint16(&extType) {
 							recon.SetError(errors.New("tls: invalid inner client hello"))
 							return
 						}
-						if extType == extensionEncryptedClientHello {
+						if extType == extensionEncryptedClientHello ||
+							extType == extensionECHOuterExtensions {
 							recon.SetError(errors.New("tls: invalid outer extensions"))
 							return
 						}
@@ -350,6 +366,7 @@ func decodeInnerClientHello(outer *clientHelloMsg, encoded []byte) (*clientHello
 						recon.AddUint16LengthPrefixed(func(recon *cryptobyte.Builder) {
 							recon.AddBytes(rawOuterExts[i].data)
 						})
+						i++
 					}
 				} else {
 					recon.AddUint16(extension)
@@ -579,6 +596,11 @@ func (c *Conn) processECHClientHello(outer *clientHelloMsg, echKeys []EncryptedC
 		if skip {
 			continue
 		}
+		// Don't decrypt with keys disallowed by the tlskex GODEBUG setting,
+		// rejecting ECH if the client used one of them.
+		if !kexPolicyAllowsKEM(config.KemID) {
+			continue
+		}
 		kem, err := hpke.NewKEM(config.KemID)
 		if err != nil {
 			c.sendAlert(alertInternalError)
@@ -643,6 +665,14 @@ func buildRetryConfigList(keys []EncryptedClientHelloKey) ([]byte, error) {
 		for _, c := range keys {
 			if !c.SendAsRetry {
 				continue
+			}
+			if kexPolicy != "all" {
+				// Don't advertise configs with a KEM disallowed by the tlskex
+				// GODEBUG setting, or that can't be parsed to tell.
+				skip, config, err := parseECHConfig(c.Config)
+				if err != nil || !skip && !kexPolicyAllowsKEM(config.KemID) {
+					continue
+				}
 			}
 			atLeastOneRetryConfig = true
 			b.AddBytes(c.Config)

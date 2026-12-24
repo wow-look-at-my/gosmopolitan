@@ -794,6 +794,14 @@ func (stringAux) CanBeAnSSAAux() {}
 func auxToString(i Aux) string {
 	return string(i.(stringAux))
 }
+
+type int64Aux int64
+
+func (int64Aux) CanBeAnSSAAux() {}
+
+func int64ToAux(v int64) Aux {
+	return int64Aux(v)
+}
 func auxToSym(i Aux) Sym {
 	// TODO: kind of a hack - allows nil interface through
 	s, _ := i.(Sym)
@@ -2147,7 +2155,7 @@ func rewriteFixedLoad(v *Value, sym Sym, sb *Value, off int64) *Value {
 	if (v.Type.IsPtrShaped() || v.Type.IsUintptr()) && lsym.Type == objabi.SRODATA {
 		for _, r := range lsym.R {
 			if (r.Type == objabi.R_ADDR || r.Type == objabi.R_WEAKADDR) && int64(r.Off) == off && r.Add == 0 {
-				if strings.HasPrefix(r.Sym.Name, "type:") {
+				if r.Sym.IsGoType() {
 					// In case we're loading a type out of a dictionary, we need to record
 					// that the containing function might put that type in an interface.
 					// That information is currently recorded in relocations in the dictionary,

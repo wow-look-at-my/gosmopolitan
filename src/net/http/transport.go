@@ -1786,13 +1786,13 @@ func (t *Transport) decConnsPerHost(key connectMethodKey) {
 // Add TLS to a persistent connection, i.e. negotiate a TLS session. If pconn is already a TLS
 // tunnel, this function establishes a nested TLS session inside the encrypted channel.
 // The remote endpoint's name may be overridden by TLSClientConfig.ServerName.
-func (pconn *persistConn) addTLS(ctx context.Context, name string, trace *httptrace.ClientTrace) error {
+func (pconn *persistConn) addTLS(ctx context.Context, name string, onlyH1 bool, trace *httptrace.ClientTrace) error {
 	// Initiate TLS and check remote host name against certificate.
 	cfg := cloneTLSConfig(pconn.t.TLSClientConfig)
 	if cfg.ServerName == "" {
 		cfg.ServerName = name
 	}
-	if pconn.cacheKey.onlyH1 {
+	if pconn.cacheKey.onlyH1 || onlyH1 {
 		cfg.NextProtos = nil
 	}
 	plainConn := pconn.conn
@@ -1942,7 +1942,8 @@ func (t *Transport) dialConn(ctx context.Context, cm connectMethod, isClientConn
 			if firstTLSHost, _, err = net.SplitHostPort(cm.addr()); err != nil {
 				return nil, wrapErr(err)
 			}
-			if err = pconn.addTLS(ctx, firstTLSHost, trace); err != nil {
+			onlyH1 := cm.proxyURL != nil // don't negotiate HTTP/2 with a proxy
+			if err = pconn.addTLS(ctx, firstTLSHost, onlyH1, trace); err != nil {
 				return nil, wrapErr(err)
 			}
 		}
@@ -2059,76 +2060,80 @@ func (t *Transport) dialConn(ctx context.Context, cm connectMethod, isClientConn
 	}
 
 	if cm.proxyURL != nil && cm.targetScheme == "https" {
-		if err := pconn.addTLS(ctx, cm.tlsHost(), trace); err != nil {
+		const onlyH1 = false // HTTP/2 tunneled through a proxy is fine
+		if err := pconn.addTLS(ctx, cm.tlsHost(), onlyH1, trace); err != nil {
 			return nil, err
 		}
 	}
 
-	// Possible unencrypted HTTP/2 with prior knowledge.
-	unencryptedHTTP2 := pconn.tlsState == nil &&
-		t.Protocols != nil &&
-		t.Protocols.UnencryptedHTTP2() &&
-		!t.Protocols.HTTP1()
+	// Never try to use HTTP/2 on a proxy connection.
+	if !pconn.isProxy {
+		// Possible unencrypted HTTP/2 with prior knowledge.
+		unencryptedHTTP2 := pconn.tlsState == nil &&
+			t.Protocols != nil &&
+			t.Protocols.UnencryptedHTTP2() &&
+			!t.Protocols.HTTP1()
 
-	http2 := unencryptedHTTP2 ||
-		(pconn.tlsState != nil && pconn.tlsState.NegotiatedProtocol == "h2")
+		http2 := unencryptedHTTP2 ||
+			(pconn.tlsState != nil && pconn.tlsState.NegotiatedProtocol == "h2")
 
-	if http2 && t.h2Transport != nil {
-		if isClientConn {
-			cc, err := t.http2NewClientConn(pconn.conn, internalStateHook)
-			if err == nil {
-				return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: cc, isClientConn: true}, nil
+		if http2 && t.h2Transport != nil {
+			if isClientConn {
+				cc, err := t.http2NewClientConn(pconn.conn, internalStateHook)
+				if err == nil {
+					return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: cc, isClientConn: true}, nil
+				}
+				if err != errors.ErrUnsupported {
+					return nil, err
+				}
+			} else {
+				rt, err := t.http2AddConn(cm.targetScheme, cm.targetAddr, pconn.conn)
+				if err == nil {
+					return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: rt}, nil
+				}
+				if err != errors.ErrUnsupported {
+					return nil, err
+				}
 			}
-			if err != errors.ErrUnsupported {
+		}
+
+		if isClientConn && (unencryptedHTTP2 || (pconn.tlsState != nil && pconn.tlsState.NegotiatedProtocol == "h2")) {
+			altProto, _ := t.altProto.Load().(map[string]RoundTripper)
+			h2, ok := altProto["https"].(newClientConner)
+			if !ok {
+				return nil, errors.New("http: HTTP/2 implementation does not support NewClientConn (update golang.org/x/net?)")
+			}
+			alt, err := h2.NewClientConn(pconn.conn, internalStateHook)
+			if err != nil {
+				pconn.conn.Close()
 				return nil, err
 			}
-		} else {
-			rt, err := t.http2AddConn(cm.targetScheme, cm.targetAddr, pconn.conn)
-			if err == nil {
-				return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: rt}, nil
+			return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: alt, isClientConn: true}, nil
+		}
+
+		if unencryptedHTTP2 {
+			next, ok := t.TLSNextProto[nextProtoUnencryptedHTTP2]
+			if !ok {
+				return nil, errors.New("http: Transport does not support unencrypted HTTP/2")
 			}
-			if err != errors.ErrUnsupported {
-				return nil, err
-			}
-		}
-	}
-
-	if isClientConn && (unencryptedHTTP2 || (pconn.tlsState != nil && pconn.tlsState.NegotiatedProtocol == "h2")) {
-		altProto, _ := t.altProto.Load().(map[string]RoundTripper)
-		h2, ok := altProto["https"].(newClientConner)
-		if !ok {
-			return nil, errors.New("http: HTTP/2 implementation does not support NewClientConn (update golang.org/x/net?)")
-		}
-		alt, err := h2.NewClientConn(pconn.conn, internalStateHook)
-		if err != nil {
-			pconn.conn.Close()
-			return nil, err
-		}
-		return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: alt, isClientConn: true}, nil
-	}
-
-	if unencryptedHTTP2 {
-		next, ok := t.TLSNextProto[nextProtoUnencryptedHTTP2]
-		if !ok {
-			return nil, errors.New("http: Transport does not support unencrypted HTTP/2")
-		}
-		alt := next(cm.targetAddr, unencryptedTLSConn(pconn.conn))
-		if e, ok := alt.(erringRoundTripper); ok {
-			// pconn.conn was closed by next (http2configureTransports.upgradeFn).
-			return nil, e.RoundTripErr()
-		}
-		return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: alt}, nil
-	}
-
-	if s := pconn.tlsState; s != nil && s.NegotiatedProtocolIsMutual && s.NegotiatedProtocol != "" {
-		tlsConn, tlsConnOK := pconn.conn.(*tls.Conn)
-		if next, ok := t.TLSNextProto[s.NegotiatedProtocol]; tlsConnOK && ok {
-			alt := next(cm.targetAddr, tlsConn)
+			alt := next(cm.targetAddr, unencryptedTLSConn(pconn.conn))
 			if e, ok := alt.(erringRoundTripper); ok {
 				// pconn.conn was closed by next (http2configureTransports.upgradeFn).
 				return nil, e.RoundTripErr()
 			}
 			return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: alt}, nil
+		}
+
+		if s := pconn.tlsState; s != nil && s.NegotiatedProtocolIsMutual && s.NegotiatedProtocol != "" {
+			tlsConn, tlsConnOK := pconn.conn.(*tls.Conn)
+			if next, ok := t.TLSNextProto[s.NegotiatedProtocol]; tlsConnOK && ok {
+				alt := next(cm.targetAddr, tlsConn)
+				if e, ok := alt.(erringRoundTripper); ok {
+					// pconn.conn was closed by next (http2configureTransports.upgradeFn).
+					return nil, e.RoundTripErr()
+				}
+				return &persistConn{t: t, cacheKey: pconn.cacheKey, alt: alt}, nil
+			}
 		}
 	}
 
@@ -2439,10 +2444,16 @@ const maxPostCloseReadBytes = 256 << 10
 // has been closed.
 const maxPostCloseReadTime = 50 * time.Millisecond
 
-func maybeDrainBody(body io.Reader) bool {
+func maybeDrainBody(r io.Reader) bool {
 	drainedCh := make(chan bool, 1)
 	go func() {
-		if _, err := io.CopyN(io.Discard, body, maxPostCloseReadBytes+1); err == io.EOF {
+		// When we drain the body and (hopefully) reach EOF, we might
+		// potentially need to deal with trailers. Make sure they are discarded
+		// so the connection can actually be reused.
+		if b, ok := r.(*body); ok {
+			b.discardTrailer()
+		}
+		if _, err := io.CopyN(io.Discard, r, maxPostCloseReadBytes+1); err == io.EOF {
 			drainedCh <- true
 		} else {
 			drainedCh <- false
@@ -2455,6 +2466,10 @@ func maybeDrainBody(body io.Reader) bool {
 		return false
 	}
 }
+
+// errClosedEarly is an internal-only error used to indicate that a response body
+// was closed early prior to EOF.
+var errClosedEarly = errors.New("net/http: response body closed early")
 
 func (pc *persistConn) readLoop() {
 	closeErr := errReadLoopExiting // default value, if not changed below
@@ -2533,12 +2548,17 @@ func (pc *persistConn) readLoop() {
 		pc.mu.Unlock()
 
 		bodyWritable := resp.bodyIsWritable()
+		isConnect := rc.treq.Request.Method == "CONNECT"
 		hasBody := rc.treq.Request.Method != "HEAD" && resp.ContentLength != 0
 
-		if resp.Close || rc.treq.Request.Close || resp.StatusCode <= 199 || bodyWritable {
+		if resp.Close || rc.treq.Request.Close || resp.StatusCode <= 199 || bodyWritable || isConnect {
 			// Don't do keep-alive on error if either party requested a close
 			// or we get an unexpected informational (1xx) response.
 			// StatusCode 100 is already handled above.
+			//
+			// Don't do keep-alive after sending a CONNECT request.
+			// Only a 2xx response converts the connection into a tunnel,
+			// but for safety we'll drop the connection even after getting a non-2xx.
 			alive = false
 		}
 
@@ -2572,19 +2592,17 @@ func (pc *persistConn) readLoop() {
 			continue
 		}
 
-		waitForBodyRead := make(chan bool, 2)
+		waitForBodyRead := make(chan error, 1)
 		body := &bodyEOFSignal{
 			body: resp.Body,
 			earlyCloseFn: func() error {
-				waitForBodyRead <- false
+				waitForBodyRead <- errClosedEarly
 				<-eofc // will be closed by deferred call at the end of the function
 				return nil
-
 			},
 			fn: func(err error) error {
-				isEOF := err == io.EOF
-				waitForBodyRead <- isEOF
-				if isEOF {
+				waitForBodyRead <- err
+				if err == io.EOF {
 					<-eofc // see comment above eofc declaration
 				} else if err != nil {
 					if cerr := pc.canceled(); cerr != nil {
@@ -2614,19 +2632,29 @@ func (pc *persistConn) readLoop() {
 		// the bufio.Reader, wait for the caller goroutine to finish
 		// reading the response body. (or for cancellation or death)
 		select {
-		case bodyEOF := <-waitForBodyRead:
-			tryDrain := !bodyEOF && resp.ContentLength <= maxPostCloseReadBytes
-			if tryDrain {
-				eofc <- struct{}{}
-				bodyEOF = maybeDrainBody(body.body)
+		case err := <-waitForBodyRead:
+			tryPutIdle := func() {
+				alive = alive &&
+					!pc.sawEOF &&
+					pc.wroteRequest() &&
+					tryPutIdleConn(rc.treq)
 			}
-			alive = alive &&
-				bodyEOF &&
-				!pc.sawEOF &&
-				pc.wroteRequest() &&
-				tryPutIdleConn(rc.treq)
-			if !tryDrain && bodyEOF {
+			switch err {
+			case io.EOF:
+				tryPutIdle()
 				eofc <- struct{}{}
+			case errClosedEarly:
+				// Read resp before signaling eofc: the send lets the caller's
+				// Close return, and resp belongs to the caller after that.
+				tryDrain := alive && resp.ContentLength <= maxPostCloseReadBytes
+				eofc <- struct{}{}
+				if tryDrain && maybeDrainBody(body.body) {
+					tryPutIdle()
+				} else {
+					alive = false
+				}
+			default:
+				alive = false
 			}
 		case <-rc.treq.ctx.Done():
 			alive = false
@@ -3243,16 +3271,16 @@ func canonicalAddr(url *url.URL) string {
 // once, right before its final (error-producing) Read or Close call
 // returns. fn should return the new error to return from Read or Close.
 //
-// If earlyCloseFn is non-nil and Close is called before io.EOF is
-// seen, earlyCloseFn is called instead of fn, and its return value is
+// If earlyCloseFn is non-nil and Close is called before any final error from
+// Read is seen, earlyCloseFn is called instead of fn, and its return value is
 // the return value from Close.
 type bodyEOFSignal struct {
 	body         io.ReadCloser
 	mu           sync.Mutex        // guards following 4 fields
 	closed       bool              // whether Close has been called
 	rerr         error             // sticky Read error
-	fn           func(error) error // err will be nil on Read io.EOF
-	earlyCloseFn func() error      // optional alt Close func used if io.EOF not seen
+	fn           func(error) error // called on final body.Read non-nil error (or body.Close if earlyCloseFn is not run)
+	earlyCloseFn func() error      // called if body.Close is called before body.Read ever returns a non-nil error
 }
 
 var errReadOnClosedResBody = errors.New("http: read on closed response body")
@@ -3288,8 +3316,16 @@ func (es *bodyEOFSignal) Close() error {
 		return nil
 	}
 	es.closed = true
-	if es.earlyCloseFn != nil && es.rerr != io.EOF {
-		return es.earlyCloseFn()
+	if es.earlyCloseFn != nil && es.rerr == nil {
+		earlyCloseFn := es.earlyCloseFn
+		es.earlyCloseFn = nil
+		es.fn = nil
+		return earlyCloseFn()
+	}
+	if es.rerr != nil && es.rerr != io.EOF {
+		// Read already returned this error and readLoop gave up the
+		// connection. Draining would only read the same error again.
+		return nil
 	}
 	err := es.body.Close()
 	return es.condfn(err)
@@ -3300,9 +3336,10 @@ func (es *bodyEOFSignal) condfn(err error) error {
 	if es.fn == nil {
 		return err
 	}
-	err = es.fn(err)
+	fn := es.fn
 	es.fn = nil
-	return err
+	es.earlyCloseFn = nil
+	return fn(err)
 }
 
 // gzipReader wraps a response body so it can lazily

@@ -9,12 +9,12 @@ require (
 	github.com/wow-look-at-my/go-mmap v0.0.0
 	github.com/wow-look-at-my/go-s3-server/cacheclient v0.0.0
 	golang.org/x/arch v0.27.1-0.20260521044007-9c1a596a2c97
-	golang.org/x/mod v0.41.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/sync v0.23.0
 	golang.org/x/sys v0.48.0
 	golang.org/x/telemetry v0.0.0-20260908163034-4bcc4b2ee518
 	golang.org/x/term v0.43.0
-	golang.org/x/tools v0.49.0
+	golang.org/x/tools v0.53.0
 )
 
 // The org's x/tools, which is also what the vendor tree's submodule holds. The
@@ -24,7 +24,7 @@ require (
 // the module version it annotates, and a wildcard has no version to match that
 // key. The left one is the version the build list selects, because x/mod
 // requires it, and the right one is the org placeholder for a branch head.
-replace golang.org/x/tools v0.49.0 => github.com/wow-look-at-my/gosmopolitan_tools v0.0.0
+replace golang.org/x/tools v0.53.0 => github.com/wow-look-at-my/gosmopolitan_tools v0.0.0
 
 require (
 	github.com/google/go-cmp v0.7.0 // indirect
