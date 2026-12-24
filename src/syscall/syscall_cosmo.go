@@ -198,6 +198,9 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 		}
 		timerfdForget(int(a1))
 	}
+	if hostlibTrap(trap) {
+		return hostlibSyscall(a1, a2, a3, a4)
+	}
 	if memfdTrap(trap) {
 		return memfdSyscall(a1, a2)
 	}
