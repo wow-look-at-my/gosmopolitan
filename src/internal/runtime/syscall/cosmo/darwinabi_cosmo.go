@@ -337,8 +337,7 @@ const (
 	appleTIOCPTYUNLK  = 0x20007452
 	appleTIOCPTYGNAME = 0x40807453
 
-	// The flags of a network interface, as Apple numbers them. The bits of the flags differ from the ones of Linux, so the
-	// requests of Linux are not served.
+	// The flags of a network interface, as Apple numbers them.
 	appleSIOCGIFFLAGS = 0xc0206911
 	appleSIOCSIFFLAGS = 0x80206910
 
