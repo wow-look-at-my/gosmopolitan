@@ -390,6 +390,9 @@ func replacementFrom(ld *Loader, mod module.Version) (r module.Version, modroot 
 			}
 		}
 	}
+	if found.Path == "" {
+		_, found, _ = replacement(mod, ld.orgForks)
+	}
 	// A replace line naming an org module records a version the same way a
 	// require line does: the token is not read, and the replacement is the head
 	// of the branch the target follows. It is reached from the context-free mvs.Reqs interface.
@@ -600,6 +603,7 @@ type modFileSummary struct {
 	pruning    modPruning
 	require    []module.Version
 	retract    []retraction
+	forks      []modfile.Replace // see forkReplaces
 	deprecated string
 }
 
@@ -682,10 +686,7 @@ func goModSummary(ld *Loader, m module.Version) (*modFileSummary, error) {
 		// to leave that validation for when we load actual packages from within the
 		// module.
 		if mpath := summary.module.Path; mpath != m.Path && mpath != actual.Path {
-			return nil, module.VersionError(actual,
-				fmt.Errorf("parsing go.mod:\n"+
-					"\tmodule declares its path as: %s\n"+
-					"\t        but was required as: %s", mpath, m.Path))
+			return nil, module.VersionError(actual, &ForkRequiredError{Fork: Fork{Name: mpath, Place: actual}, Required: m.Path})
 		}
 	}
 
@@ -694,7 +695,7 @@ func goModSummary(ld *Loader, m module.Version) (*modFileSummary, error) {
 			summary = dropExcludedRequire(summary, index.exclude)
 		}
 	}
-	summary = dropExcludedRequire(summary, ld.outsideModuleExclude)
+	summary = nameForks(ld, dropExcludedRequire(summary, ld.outsideModuleExclude))
 	return summary, nil
 }
 
@@ -797,6 +798,8 @@ func summaryFromModFile(m module.Version, f *modfile.File) (*modFileSummary, err
 			summary.require = append(summary.require, req.Mod)
 		}
 	}
+
+	summary.forks = forkReplaces(m.Path, f)
 
 	if len(f.Retract) > 0 {
 		summary.retract = make([]retraction, 0, len(f.Retract))

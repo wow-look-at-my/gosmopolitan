@@ -303,6 +303,7 @@ func (ld *Loader) setState(new *Loader) (old *Loader) {
 		MainModules:     ld.MainModules,
 		requirements:    ld.requirements,
 		fetcher:         ld.fetcher,
+		orgForks:        ld.orgForks,
 	}
 	ld.initialized = new.initialized
 	ld.ForceUseModules = new.ForceUseModules
@@ -311,6 +312,7 @@ func (ld *Loader) setState(new *Loader) (old *Loader) {
 	cfg.ModulesEnabled = new.modulesEnabled
 	ld.MainModules = new.MainModules
 	ld.requirements = new.requirements
+	ld.orgForks = new.orgForks
 	// The modfetch package's global state is used to compute
 	// the go.sum file, so save and restore it along with the
 	// modload state.
@@ -368,6 +370,12 @@ type Loader struct {
 	// would otherwise ignore its own go.mod replace and exclude directives.
 	outsideModuleReplace map[module.Version]module.Version
 	outsideModuleExclude map[module.Version]bool
+
+	// addForks and dropForks are the changes that EditForks makes to the main
+	// module, and orgForks the forks that its org dependencies build with.
+	addForks  []Fork
+	dropForks []string
+	orgForks  map[module.Version]module.Version
 }
 
 func NewLoader() *Loader {
@@ -741,6 +749,9 @@ func loadModFile(ld *Loader, ctx context.Context, opts *PackageOpts) (*Requireme
 		direct := map[string]bool{"go": true}
 		rawGoVersion.Store(mainModule, goVersion)
 		ld.requirements = newRequirements(ld, pruning, roots, direct)
+		if err := checkVendored(ld); err != nil {
+			return nil, err
+		}
 		if cfg.BuildMod == "vendor" {
 			// For issue 56536: Some users may have GOFLAGS=-mod=vendor set.
 			// Make sure it behaves as though the fake module is vendored
@@ -791,7 +802,28 @@ func loadModFile(ld *Loader, ctx context.Context, opts *PackageOpts) (*Requireme
 	}
 
 	ld.MainModules = makeMainModules(ld, mainModules, ld.modRoots, modFiles, indices)
+	if err := checkVendored(ld); err != nil {
+		return nil, err
+	}
 	setDefaultBuildMod(ld) // possibly enable automatic vendoring
+	var required []module.Version
+	for i, f := range modFiles {
+		changed, err := recordForks(ld, ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			// The index holds what the build uses, so a readonly build finds nothing to write.
+			indices[i] = indexModFile(indices[i].data, f, mainModules[i], indices[i].dataNeedsFix || cfg.BuildMod == "mod")
+			ld.MainModules = makeMainModules(ld, mainModules, ld.modRoots, modFiles, indices)
+		}
+		for _, r := range f.Require {
+			required = append(required, r.Mod)
+		}
+	}
+	if err := ld.SetOrgForks(ctx, required); err != nil {
+		return nil, err
+	}
 	rs, err := requirementsFromModFiles(ld, ctx, modFiles, opts)
 	if err != nil {
 		return nil, err
@@ -1242,7 +1274,7 @@ func setDefaultBuildMod(ld *Loader) {
 		return
 	}
 
-	if len(ld.modRoots) >= 1 {
+	if len(ld.modRoots) >= 1 && VendorAllowed(ld) {
 		if len(ld.modRoots) != 1 {
 			panic(fmt.Errorf("have %v modRoots, want one", ld.modRoots))
 		}

@@ -148,6 +148,9 @@ func matchPackages(ld *Loader, ctx context.Context, m *search.Match, tags map[st
 			}
 
 			if elem == "vendor" && (prune&pruneVendor != 0) {
+				if err := checkVendoredBelow(ld, filepath.Clean(root), pkgDir); err != nil {
+					m.AddError(err)
+				}
 				return filepath.SkipDir
 			}
 			return nil

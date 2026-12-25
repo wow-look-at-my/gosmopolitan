@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Regression test for golang.org/issue/28481:
 # 'mod tidy' removed dependencies if the module root was
 # within a directory named 'testdata' or '_foo'.

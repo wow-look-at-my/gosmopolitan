@@ -311,7 +311,10 @@ func normalizePath(path string) string {
 //
 // If any errors may have caused the set of directories to be incomplete,
 // MatchDirs appends those errors to m.Errs.
-func (m *Match) MatchDirs(modRoots []string) {
+//
+// MatchDirs calls vendored, if it is set, with each directory named vendor and
+// the module root that it is in, and reports its error.
+func (m *Match) MatchDirs(modRoots []string, vendored func(root, dir string) error) {
 	m.Dirs = []string{}
 	if !m.IsLocal() {
 		m.AddError(fmt.Errorf("internal error: MatchDirs: %s is not a valid filesystem pattern", m.pattern))
@@ -423,6 +426,13 @@ func (m *Match) MatchDirs(modRoots []string) {
 			}
 		}
 
+		if elem == "vendor" && vendored != nil {
+			if err := vendored(modRoot, path); err != nil {
+				m.AddError(err)
+				return filepath.SkipDir
+			}
+		}
+
 		name := prefix + filepath.ToSlash(path)
 		if !match(name) {
 			return nil
@@ -476,7 +486,7 @@ func ImportPathsQuiet(patterns []string) []*Match {
 	for _, a := range patterns {
 		m := NewMatch(a)
 		if m.IsLocal() {
-			m.MatchDirs(nil)
+			m.MatchDirs(nil, nil)
 
 			// Change the file import path to a regular import path if the package
 			// is in GOPATH or GOROOT. We don't report errors here; LoadImport

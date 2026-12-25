@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # A CI build (GITHUB_ACTIONS=true, and no coding agent in the environment or
 # among the ancestor processes) follows branch heads like every other build.
 # The first go command of a run that resolves an org module on a branch locks

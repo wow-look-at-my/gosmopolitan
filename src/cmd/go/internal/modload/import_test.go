@@ -37,17 +37,11 @@ var importTests = []struct {
 	},
 	{
 		path: "github.com/rsc/quote/buggy",
-		m: module.Version{
-			Path:    "github.com/rsc/quote",
-			Version: "v1.5.2",
-		},
+		err:  `github.com/rsc/quote is a fork of rsc.io/quote, whose packages keep their names: import rsc.io/quote/buggy`,
 	},
 	{
 		path: "github.com/rsc/quote",
-		m: module.Version{
-			Path:    "github.com/rsc/quote",
-			Version: "v1.5.2",
-		},
+		err:  `import rsc.io/quote\n\s+to build with the fork: go get github.com/rsc/quote`,
 	},
 	{
 		path: "golang.org/x/foo/bar",

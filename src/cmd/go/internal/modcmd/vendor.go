@@ -33,8 +33,13 @@ import (
 
 var cmdVendor = &base.Command{
 	UsageLine: "go mod vendor [-e] [-v] [-o outdir]",
-	Short:     "make vendored copy of dependencies",
+	Short:     "copy the dependencies of the Go source tree",
 	Long: `
+Vendor works in the modules of the Go source tree alone, which build before
+there is a module cache. In any other module it is an error, and so is a
+vendor directory. To change a dependency, fork its repository. See
+'go help get'.
+
 Vendor resets the main module's vendor directory to include all packages
 needed to build and test all the main module's packages.
 It does not include test code for vendored packages.
@@ -76,6 +81,9 @@ func RunVendor(ld *modload.Loader, ctx context.Context, vendorE bool, vendorO st
 	}
 	ld.ForceUseModules = true
 	ld.RootMode = modload.NeedRoot
+	if modload.LoadModFile(ld, ctx); !modload.VendorAllowed(ld) {
+		base.Fatalf("go: go mod vendor: %v", modload.ErrVendored)
+	}
 
 	loadOpts := modload.PackageOpts{
 		Tags:                     imports.AnyTags(),

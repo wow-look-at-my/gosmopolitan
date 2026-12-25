@@ -405,6 +405,7 @@ func TestDarwinXlatIoctl(t *testing.T) {
 		{"TIOCPTYGNAME", cosmo.AppleTIOCPTYGNAMEForTest},
 		{"SIOCGIFFLAGS", cosmo.AppleSIOCGIFFLAGSForTest},
 		{"SIOCSIFFLAGS", cosmo.AppleSIOCSIFFLAGSForTest},
+		{"CTLIOCGINFO", cosmo.AppleCTLIOCGINFOForTest},
 	} {
 		got, ok := cosmo.DarwinXlatIoctl(tc.req)
 		if !ok {

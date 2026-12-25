@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # Integration test for golang.org/issue/33848: automatically check and use vendored packages.
 
 env GO111MODULE=on

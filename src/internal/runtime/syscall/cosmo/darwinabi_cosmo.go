@@ -340,6 +340,8 @@ const (
 	// The flags of a network interface, as Apple numbers them.
 	appleSIOCGIFFLAGS = 0xc0206911
 	appleSIOCSIFFLAGS = 0x80206910
+	// CTLIOCGINFO gives the number of a kernel control by its name.
+	appleCTLIOCGINFO = 0xc0644e03
 
 	// Linux's pty pair. Neither has one Apple request: darwinPtyIoctl serves both over the trio.
 	linuxTIOCGPTN   = 0x80045430
@@ -640,7 +642,7 @@ func DarwinXlatIoctl(req uintptr) (uintptr, bool) {
 		return appleTIOCSBRK, true
 	case linuxTIOCCBRK:
 		return appleTIOCCBRK, true
-	case appleTIOCPTYGRANT, appleTIOCPTYUNLK, appleTIOCPTYGNAME, appleSIOCGIFFLAGS, appleSIOCSIFFLAGS:
+	case appleTIOCPTYGRANT, appleTIOCPTYUNLK, appleTIOCPTYGNAME, appleSIOCGIFFLAGS, appleSIOCSIFFLAGS, appleCTLIOCGINFO:
 		// Already Apple's, and named here so the pass-through is a decision rather than a hole.
 		return req, true
 	}
