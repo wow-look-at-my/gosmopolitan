@@ -270,36 +270,66 @@ func xsysSemaphores(s *softStep) {
 	}
 }
 
+// xsysFutexWait waits on a word that holds zero, until a wake or the limit.
+// On every host a signal ends a wait that has a limit with EINTR. This counts
+// the signal and waits for the time left.
+func xsysFutexWait(word *uint32, limit time.Duration, interrupted *atomic.Int32) syscall.Errno {
+	const wait, private = 0, 128
+	deadline := time.Now().Add(limit)
+	for {
+		left := syscall.NsecToTimespec(int64(max(time.Until(deadline), 0)))
+		_, _, errno := syscall.Syscall6(xsysFutex, uintptr(unsafe.Pointer(word)), wait|private, 0, uintptr(unsafe.Pointer(&left)), 0, 0)
+		if errno != syscall.EINTR {
+			return errno
+		}
+		interrupted.Add(1)
+	}
+}
+
 func xsysFutexWaits(s *softStep) {
 	const wait, wake, private = 0, 1, 128
-	var word uint32
-	address := uintptr(unsafe.Pointer(&word))
-	if _, _, errno := syscall.Syscall6(xsysFutex, address, wait|private, 1, 0, 0, 0); errno != syscall.EAGAIN {
+	word := new(uint32)
+	if _, _, errno := syscall.Syscall6(xsysFutex, uintptr(unsafe.Pointer(word)), wait|private, 1, 0, 0, 0); errno != syscall.EAGAIN {
 		s.do("futex wait on a word with another value", fmt.Errorf("%v, want EAGAIN", errno))
 	}
 	const limit = 30 * time.Millisecond
-	short := syscall.NsecToTimespec(int64(limit))
+	var interrupted atomic.Int32
 	start := time.Now()
-	_, _, errno := syscall.Syscall6(xsysFutex, address, wait|private, 0, uintptr(unsafe.Pointer(&short)), 0, 0)
+	errno := xsysFutexWait(word, limit, &interrupted)
 	if waited := time.Since(start); errno != syscall.ETIMEDOUT || waited < limit-time.Millisecond {
 		s.do("futex wait with a time limit", fmt.Errorf("%v after %v, want ETIMEDOUT after %v", errno, waited, limit))
 	}
-	if woke, _, errno := syscall.Syscall6(xsysFutex, address, wake|private, 1, 0, 0, 0); errno != 0 || woke != 0 {
+	if woke, _, errno := syscall.Syscall6(xsysFutex, uintptr(unsafe.Pointer(word)), wake|private, 1, 0, 0, 0); errno != 0 || woke != 0 {
 		s.do("futex wake with no waiter", fmt.Errorf("%d, %v, want 0", woke, errno))
 	}
 
+	interrupted.Store(0)
 	result := make(chan syscall.Errno, 1)
+	waiter := make(chan uintptr, 1)
 	go func() {
-		long := syscall.NsecToTimespec(int64(10 * time.Second))
-		_, _, errno := syscall.Syscall6(xsysFutex, address, wait|private, 0, uintptr(unsafe.Pointer(&long)), 0, 0)
-		result <- errno
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		thread, _, _ := syscall.RawSyscall(syscall.SYS_GETTID, 0, 0, 0)
+		waiter <- thread
+		result <- xsysFutexWait(word, 10*time.Second, &interrupted)
 	}()
-	// The wake counts a thread only after that thread waits, so this wakes until it counts one.
 	deadline := time.Now().Add(10 * time.Second)
+	// The runtime sends SIGURG to a thread at any time, so the wait must also end correctly after one.
+	process, thread := uintptr(syscall.Getpid()), <-waiter
+	for interrupted.Load() == 0 && time.Now().Before(deadline) {
+		if _, _, errno = syscall.RawSyscall(xsysTgkill, process, thread, uintptr(syscall.SIGURG)); errno != 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if interrupted.Load() == 0 {
+		s.do("futex wait that a signal interrupts", fmt.Errorf("no signal ended the wait, tgkill: %v", errno))
+	}
+	// The wake counts a thread only after that thread waits, so this wakes until it counts one.
 	woke := uintptr(0)
 	for woke == 0 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
-		woke, _, errno = syscall.Syscall6(xsysFutex, address, wake|private, 1, 0, 0, 0)
+		woke, _, errno = syscall.Syscall6(xsysFutex, uintptr(unsafe.Pointer(word)), wake|private, 1, 0, 0, 0)
 		if errno != 0 {
 			break
 		}
