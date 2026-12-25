@@ -20,4 +20,12 @@ This fork accepts the key (`modload.ForkGodebug`, in `cmd/go/internal/modload/in
 - A `//go:debug` comment cannot set it.
 - Only the main module's line is read, as for every `godebug` line. A dependency's line changes nothing.
 
+`go test` is the command that does not run in a marked module (`cmd/go/internal/test/forkmark.go`):
+
+```
+go: go test does not run in module m, whose go.mod has godebug requires-go-toolchain=1: run go-toolchain
+```
+
+A bare `go test` skips vet. Consider the coverage gate and the dats. That gate suites that go-toolchain runs beside the tests. go-toolchain sets `GO_TOOLCHAIN_PIPELINE_TEST` on the test commands it starts, and those run.
+
 go-toolchain writes the line into each module it builds. `cmd/go/testdata/script/godebug_fork_only.txt` holds the behavior down.
