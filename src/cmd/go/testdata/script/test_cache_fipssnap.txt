@@ -1,7 +1,7 @@
 # A package of a FIPS snapshot has a root, its module's directory, so go test
 # caches its result like any other package's.
 
-env snap=v1.26.0
+env snap=v1.26.0-cd900eea
 env GOFIPS140=$snap
 env GOFLAGS=-modcacherw
 

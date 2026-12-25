@@ -10,7 +10,9 @@ CI puts it first in the suite leg's step summary.
 
 **A slow suite is never made fast by running less of it.** Every port is fast, or it gets made fast. No tier of platforms is allowed to be slow. Fix what makes each test expensive instead. `cmd/internal/testdir` runs its whole corpus in 221.3s, against 1265.8s for the same corpus one program at a time. Its run programs compile into one executable and run in one process.
 
-**A dependency is never vendored.** The go command refuses it in every other module (docs/FORKS.md). Its source does not belong in this tree. A vendor directory writes each version down a second time in `modules.txt`. The gitlink writes it a third time. The go command then refuses to build when the three disagree. That duplication is what broke `cmd/go`.
+**A dependency is never vendored.** The go command refuses it in every other module (docs/FORKS.md). Its source does not belong in this tree. A vendor directory writes each version down a second time in `modules.txt`. The gitlink writes it a third time. The go command then refuses to build when the three disagree.
+
+That duplication is what broke `cmd/go`.
 
 `src/cmd` still builds in vendor mode today. Removing that is task work. It is not a licence to add anything to the vendor tree.
 

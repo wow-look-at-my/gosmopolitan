@@ -10862,10 +10862,11 @@ var opcodeTable = [...]opInfo{
 		},
 	},
 	{
-		name:    "SBBLcarrymask",
-		argLen:  1,
-		earlyOk: true,
-		asm:     x86.ASBBL,
+		name:         "SBBLcarrymask",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          x86.ASBBL,
 		reg: regInfo{
 			outputs: []outputInfo{
 				{0, regMask{v1: 239, v2: 0}}, // AX CX DX BX BP SI DI
@@ -18110,10 +18111,11 @@ var opcodeTable = [...]opInfo{
 		},
 	},
 	{
-		name:    "SBBQcarrymask",
-		argLen:  1,
-		earlyOk: true,
-		asm:     x86.ASBBQ,
+		name:         "SBBQcarrymask",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          x86.ASBBQ,
 		reg: regInfo{
 			outputs: []outputInfo{
 				{0, regMask{v1: 49135, v2: 0}}, // AX CX DX BX BP SI DI R8 R9 R10 R11 R12 R13 R15
@@ -18121,10 +18123,11 @@ var opcodeTable = [...]opInfo{
 		},
 	},
 	{
-		name:    "SBBLcarrymask",
-		argLen:  1,
-		earlyOk: true,
-		asm:     x86.ASBBL,
+		name:         "SBBLcarrymask",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          x86.ASBBL,
 		reg: regInfo{
 			outputs: []outputInfo{
 				{0, regMask{v1: 49135, v2: 0}}, // AX CX DX BX BP SI DI R8 R9 R10 R11 R12 R13 R15
@@ -96061,11 +96064,10 @@ var opcodeTable = [...]opInfo{
 	},
 	{
 		name:           "LoweredZero",
-		auxType:        auxSymValAndOff,
+		auxType:        auxSizeAndAlign,
 		argLen:         2,
 		faultOnNilArg0: true,
 		addrSinkArg0:   true,
-		symEffect:      SymWrite,
 		reg: regInfo{
 			inputs: []inputInfo{
 				{0, regMask{v1: 1006632944, v2: 0}}, // X5 X6 X7 X8 X9 X10 X11 X12 X13 X14 X15 X16 X17 X18 X19 X20 X21 X22 X23 X24 X25 X26 X28 X29 X30
@@ -96074,12 +96076,11 @@ var opcodeTable = [...]opInfo{
 	},
 	{
 		name:           "LoweredZeroLoop",
-		auxType:        auxSymValAndOff,
+		auxType:        auxSizeAndAlign,
 		argLen:         2,
 		needIntTemp:    true,
 		faultOnNilArg0: true,
 		addrSinkArg0:   true,
-		symEffect:      SymWrite,
 		reg: regInfo{
 			inputs: []inputInfo{
 				{0, regMask{v1: 1006632944, v2: 0}}, // X5 X6 X7 X8 X9 X10 X11 X12 X13 X14 X15 X16 X17 X18 X19 X20 X21 X22 X23 X24 X25 X26 X28 X29 X30
@@ -96089,13 +96090,12 @@ var opcodeTable = [...]opInfo{
 	},
 	{
 		name:           "LoweredMove",
-		auxType:        auxSymValAndOff,
+		auxType:        auxSizeAndAlign,
 		argLen:         3,
 		faultOnNilArg0: true,
 		faultOnNilArg1: true,
 		addrSinkArg0:   true,
 		addrSinkArg1:   true,
-		symEffect:      SymWrite,
 		reg: regInfo{
 			inputs: []inputInfo{
 				{0, regMask{v1: 1006632928, v2: 0}}, // X6 X7 X8 X9 X10 X11 X12 X13 X14 X15 X16 X17 X18 X19 X20 X21 X22 X23 X24 X25 X26 X28 X29 X30
@@ -96106,13 +96106,12 @@ var opcodeTable = [...]opInfo{
 	},
 	{
 		name:           "LoweredMoveLoop",
-		auxType:        auxSymValAndOff,
+		auxType:        auxSizeAndAlign,
 		argLen:         3,
 		faultOnNilArg0: true,
 		faultOnNilArg1: true,
 		addrSinkArg0:   true,
 		addrSinkArg1:   true,
-		symEffect:      SymWrite,
 		reg: regInfo{
 			inputs: []inputInfo{
 				{0, regMask{v1: 1006632896, v2: 0}}, // X7 X8 X9 X10 X11 X12 X13 X14 X15 X16 X17 X18 X19 X20 X21 X22 X23 X24 X25 X26 X28 X29 X30

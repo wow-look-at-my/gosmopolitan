@@ -12,12 +12,17 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"internal/asan"
+	"internal/msan"
+	"internal/race"
+	"internal/testenv"
 	"io"
 	"maps"
 	"math"
 	"math/big"
 	"net"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -436,6 +441,7 @@ var unmarshalTests = []struct {
 	{CaseName: Name(""), in: `true`, ptr: new(bool), out: true},
 	{CaseName: Name(""), in: `1`, ptr: new(int), out: 1},
 	{CaseName: Name(""), in: `1.2`, ptr: new(float64), out: 1.2},
+	{CaseName: Name(""), in: `1e1000`, ptr: new(float64), out: float64(0), err: &UnmarshalTypeError{Value: "number 1e1000", Type: reflect.TypeFor[float64](), Offset: len64("1e1000")}},
 	{CaseName: Name(""), in: `-5`, ptr: new(int16), out: int16(-5)},
 	{CaseName: Name(""), in: `2`, ptr: new(Number), out: Number("2"), useNumber: true},
 	{CaseName: Name(""), in: `2`, ptr: new(Number), out: Number("2")},
@@ -1315,6 +1321,22 @@ var unmarshalTests = []struct {
 			D func()
 		}{C: 321},
 		err: &UnmarshalTypeError{Value: "array", Type: reflect.TypeFor[complex128](), Field: "B", Offset: len64(`{"A":null,"B":[`)},
+	},
+	{
+		CaseName: Name("QuotedNull"),
+		in:       `{"A":"null", "B":"null", "C":"null", "D":"null"}`,
+		ptr: new(struct {
+			A string  `json:"A,string"`
+			B int     `json:"B,string"`
+			C float64 `json:"C,string"`
+			D bool    `json:"D,string"`
+		}),
+		out: struct {
+			A string  `json:"A,string"`
+			B int     `json:"B,string"`
+			C float64 `json:"C,string"`
+			D bool    `json:"D,string"`
+		}{},
 	},
 }
 
@@ -2509,9 +2531,10 @@ func TestPrefilled(t *testing.T) {
 	// Values here change, cannot reuse table across runs.
 	tests := []struct {
 		CaseName
-		in  string
-		ptr any
-		out any
+		in      string
+		ptr     any
+		out     any
+		wantErr error
 	}{{
 		CaseName: Name(""),
 		in:       `{"X": 1, "Y": 2}`,
@@ -2542,16 +2565,28 @@ func TestPrefilled(t *testing.T) {
 		in:       `[3]`,
 		ptr:      &[...]int{1, 2},
 		out:      &[...]int{3, 0},
+	}, {
+		CaseName: Name(""),
+		in:       `1e1000`,
+		ptr:      addr(float64(math.Pi)),
+		out:      addr(float64(math.Pi)),
+		wantErr:  &UnmarshalTypeError{Value: "number 1e1000", Type: reflect.TypeFor[float64](), Offset: len64("1e1000")},
+	}, {
+		CaseName: Name(""),
+		in:       `1e1000`,
+		ptr:      addr(any(float64(0))),
+		out:      addr(any(float64(0))),
+		wantErr:  &UnmarshalTypeError{Value: "number 1e1000", Type: reflect.TypeFor[float64](), Offset: len64("1e1000")},
 	}}
 	for _, tt := range tests {
 		t.Run(tt.Name, func(t *testing.T) {
 			ptrstr := fmt.Sprintf("%v", tt.ptr)
 			err := Unmarshal([]byte(tt.in), tt.ptr) // tt.ptr edited here
-			if err != nil {
-				t.Errorf("%s: Unmarshal error: %v", tt.Where, err)
-			}
 			if !reflect.DeepEqual(tt.ptr, tt.out) {
 				t.Errorf("%s: Unmarshal(%#q, %T):\n\tgot:  %v\n\twant: %v", tt.Where, tt.in, ptrstr, tt.ptr, tt.out)
+			}
+			if !reflect.DeepEqual(err, tt.wantErr) {
+				t.Errorf("%s: Unmarshal(%#q, %T) error:\n\tgot:  %v\n\twant: %v", tt.Where, tt.in, ptrstr, err, tt.wantErr)
 			}
 		})
 	}
@@ -2963,5 +2998,38 @@ func TestUnmarshalMaxDepth(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestUnmarshalRepeatedErrorAllocs(t *testing.T) {
+	if race.Enabled || asan.Enabled || msan.Enabled {
+		t.Skip("skipping test in race, asan, and msan modes")
+	}
+	testenv.SkipIfOptimizationOff(t)
+
+	// <64 KB input: one 32 KB field name, followed by 5000 invalid numbers.
+	var in []byte
+	in = append(in, `{"`...)
+	in = append(in, bytes.Repeat([]byte("a"), 32<<10)...)
+	in = append(in, `":[`...)
+	for i := range 5000 {
+		if i > 0 {
+			in = append(in, ',')
+		}
+		in = append(in, `1e999`...)
+	}
+	in = append(in, `]}`...)
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	var v any
+	if err := Unmarshal(in, &v); err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	runtime.ReadMemStats(&after)
+
+	allocMB := float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20)
+	if allocMB > 1 {
+		t.Errorf("Unmarshal %v-byte input allocated %.1fMB; want <1MB", len(in), allocMB)
 	}
 }
