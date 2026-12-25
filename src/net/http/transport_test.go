@@ -1656,6 +1656,95 @@ func TestTransportProxy(t *testing.T) {
 	}
 }
 
+// TestTransportHTTPSProxyHTTP2PoolPoisoning validates the fix for #83349.
+// It used to be possible for us to negotiate HTTP/2 with an https:// proxy,
+// and then add that proxy into the connection pool under the address of the
+// target host (the one we're proxying *to*).
+func TestTransportHTTPSProxyHTTP2PoolPoisoning(t *testing.T) {
+	CondSkipHTTP2(t)
+	synctest.Test(t, func(t *testing.T) {
+		// We don't use the usual test infrastructure here, because we need a bit more
+		// control over the server's connections than usual.
+		protocols := new(Protocols)
+		protocols.SetHTTP1(true)
+		protocols.SetHTTP2(true)
+
+		cert, err := tls.X509KeyPair(testcert.LocalhostCert, testcert.LocalhostKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		serverTLSConf := &tls.Config{
+			Certificates: []tls.Certificate{cert},
+		}
+
+		// Proxy server, willing to accept HTTP/1 and HTTP/2.
+		var gotConnect atomic.Bool
+		li := fakeNetListen()
+		defer li.Close()
+		proxy := &Server{
+			Handler: HandlerFunc(func(w ResponseWriter, r *Request) {
+				if r.ProtoMajor != 1 {
+					t.Errorf("proxy received ProtoMajor=%v; want 1", r.ProtoMajor)
+				}
+				if r.Method == "CONNECT" {
+					gotConnect.Store(true)
+					w.WriteHeader(StatusForbidden)
+					return
+				}
+				if r.URL.Path == "/https" {
+					t.Errorf("proxy received HTTPS request")
+				}
+			}),
+			TLSConfig: serverTLSConf,
+			Protocols: protocols,
+		}
+		go proxy.ServeTLS(li, "", "")
+		defer proxy.Close()
+
+		// Transport, configured to use the proxy and willing to use HTTP/1 and HTTP/2.
+		proxyURL, _ := url.Parse("https://proxy.example.tld")
+		tr := &Transport{
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				return li.connect(), nil
+			},
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: true,
+			},
+			Protocols: protocols,
+			Proxy:     ProxyURL(proxyURL),
+		}
+		defer tr.CloseIdleConnections()
+
+		// Make a non-TLS HTTP request through the HTTPS proxy.
+		// The client must not negotiate HTTP/2 with the proxy,
+		// and definitely must not put the proxy in the connection pool
+		// for this destination (see issue #83349).
+		//
+		// (Note that while this request is a weird HTTP-to-port-443
+		// that no client would intentionally send, a malicious proxy
+		// could trigger this by redirecting a more innocent request to
+		// this destination.)
+		req1, _ := NewRequest("GET", "http://target.tld:443/http", nil)
+		resp1, err := tr.RoundTrip(req1)
+		if err != nil {
+			t.Fatalf("%v: %v", req1.URL, err)
+		}
+		resp1.Body.Close()
+
+		// Make a TLS request, which fails when our proxy refuses to create
+		// a CONNECT tunnel.
+		req2, _ := NewRequest("GET", "https://target.tld:443/https", nil)
+		resp2, err := tr.RoundTrip(req2)
+		if err == nil {
+			resp2.Body.Close()
+			t.Fatalf("%v: unexpected success (want proxy error)", req2.URL)
+		}
+		if !gotConnect.Load() {
+			t.Errorf("expected proxy to receive CONNECT; did not")
+		}
+	})
+}
+
 // Issue 74633: verify that a client will not indefinitely read a response from
 // a proxy server that writes an infinite byte of stream, rather than
 // responding with 200 OK.
@@ -6510,6 +6599,40 @@ func testTransportCONNECTBidi(t *testing.T, mode testMode) {
 	}
 }
 
+func TestTransportCONNECTRejected(t *testing.T) {
+	runSynctest(t, testTransportCONNECTRejected, []testMode{http1Mode})
+}
+func testTransportCONNECTRejected(t *testing.T, mode testMode) {
+	tt := newHTTP1TransportTest(t)
+
+	sentReq := &Request{
+		Method: "CONNECT",
+		URL: &url.URL{
+			Scheme: "http",
+			Opaque: "backend.example.tld:80",
+			Host:   "proxy.example.tld",
+		},
+		Host:   "proxy.example.tld",
+		Header: make(Header),
+	}
+	rt := tt.roundTrip(sentReq)
+
+	dial := tt.wantDial("tcp", "proxy.example.tld:80")
+	conn := dial.connect()
+	recvReq := conn.readRequest()
+	if got, want := recvReq.URL.Path, sentReq.URL.Path; got != want {
+		t.Fatalf("read request path %q, want %q", got, want)
+	}
+
+	conn.writeMessage(
+		"HTTP/1.1 405 We Have No Connections Today",
+		"Content-Length: 0",
+		"",
+	)
+	rt.wantStatus(405)
+	conn.wantClosed()
+}
+
 func TestTransportRequestReplayable(t *testing.T) {
 	someBody := io.NopCloser(strings.NewReader(""))
 	tests := []struct {
@@ -7508,6 +7631,199 @@ func TestTransportReqCancelerCleanupOnRequestBodyWriteError(t *testing.T) {
 	})
 }
 
+func TestTransportResponseBodyDrainReadAndClose(t *testing.T) {
+	tests := []struct {
+		name           string
+		read           bool
+		closeEarly     bool
+		closeAfterRead bool
+		serverTruncate bool
+		wantReadErr    error
+		wantCloseErr   error
+		wantReuse      bool
+	}{
+		// go.dev/issue/81404.
+		{
+			name:        "concurrent early close and read to eof",
+			read:        true,
+			closeEarly:  true,
+			wantReadErr: io.EOF,
+			wantReuse:   true,
+		},
+		{
+			name:           "concurrent early close and unexpected read error",
+			read:           true,
+			closeEarly:     true,
+			serverTruncate: true,
+			wantReadErr:    io.ErrUnexpectedEOF,
+			wantReuse:      false,
+		},
+		{
+			name:           "unexpected read error without any close",
+			read:           true,
+			serverTruncate: true,
+			wantReadErr:    io.ErrUnexpectedEOF,
+			wantReuse:      false,
+		},
+		{
+			name:           "unexpected read error followed by close",
+			read:           true,
+			closeAfterRead: true,
+			serverTruncate: true,
+			wantReadErr:    io.ErrUnexpectedEOF,
+			// golang.org/issue/81511: Close does not repeat the Read error.
+			wantCloseErr: nil,
+			wantReuse:    false,
+		},
+		{
+			name:       "early close without any read",
+			read:       false,
+			closeEarly: true,
+			wantReuse:  true,
+		},
+		{
+			name:           "read all then close",
+			read:           true,
+			closeAfterRead: true,
+			wantReadErr:    io.EOF,
+			wantReuse:      true,
+		},
+	}
+
+	synctestSubtest := func(t *testing.T, name string, f func(*testing.T)) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			t.Helper()
+			synctest.Test(t, f)
+		})
+	}
+	for _, tc := range tests {
+		synctestSubtest(t, tc.name, func(t *testing.T) {
+			tt := newHTTP1TransportTest(t)
+			req, _ := NewRequest("GET", "http://example.tld/", nil)
+			rt := tt.roundTrip(req)
+			conn := tt.wantDial("tcp", "example.tld:80").connect()
+			conn.readRequest()
+			conn.writeMessage(
+				"HTTP/1.1 200 OK",
+				"Transfer-Encoding: chunked",
+				"",
+			)
+			res := rt.response()
+
+			readErr := make(chan error, 1)
+			if tc.read {
+				go func() {
+					var buf [1]byte
+					_, err := res.Body.Read(buf[:])
+					readErr <- err
+				}()
+				// Wait for the Read to block on chunk data.
+				synctest.Wait()
+			}
+
+			if tc.closeEarly {
+				if err := res.Body.Close(); !errors.Is(err, tc.wantCloseErr) {
+					t.Fatalf("Close = %v, want %v", err, tc.wantCloseErr)
+				}
+			}
+
+			if tc.serverTruncate {
+				conn.conn.CloseWrite()
+			} else {
+				conn.writeMessage(
+					"0",
+					"",
+				)
+			}
+
+			if tc.read {
+				synctest.Wait()
+				if err := <-readErr; !errors.Is(err, tc.wantReadErr) {
+					t.Fatalf("Read = %v, want %v", err, tc.wantReadErr)
+				}
+			}
+
+			if tc.closeAfterRead {
+				if err := res.Body.Close(); !errors.Is(err, tc.wantCloseErr) {
+					t.Fatalf("Close = %v, want %v", err, tc.wantCloseErr)
+				}
+			}
+
+			if !tc.wantReuse {
+				conn.wantClosed()
+			} else {
+				synctest.Wait()
+				req, _ = NewRequest("GET", "http://example.tld/next", nil)
+				rt = tt.roundTrip(req)
+				if got := conn.readRequest().URL.Path; got != "/next" {
+					t.Fatalf("request path = %q, want /next", got)
+				}
+				conn.writeMessage(
+					"HTTP/1.1 200 OK",
+					"Content-Length: 0",
+					"",
+				)
+				rt.wantStatus(200)
+			}
+		})
+	}
+}
+
+// When a response body is automatically drained, it should read the trailer to
+// make sure the connection is reusable. Additionally, it should not populate
+// the Response.Trailer: by the time Close returns, Response belongs to the
+// caller and cannot be written to anymore by the draining goroutine.
+func TestTransportResponseBodyDrainDropsTrailers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tt := newHTTP1TransportTest(t)
+		req, _ := NewRequest("GET", "http://example.tld/", nil)
+		rt := tt.roundTrip(req)
+		conn := tt.wantDial("tcp", "example.tld:80").connect()
+		conn.readRequest()
+		conn.writeMessage(
+			"HTTP/1.1 200 OK",
+			"Transfer-Encoding: chunked",
+			"Trailer: X-Test",
+			"",
+			"5",
+			"hello",
+		)
+		res := rt.response()
+
+		if err := res.Body.Close(); err != nil {
+			t.Fatalf("Close = %v, want nil", err)
+		}
+		conn.writeMessage(
+			"0",
+			"X-Test: v",
+			"",
+		)
+		synctest.Wait()
+
+		// Trailer must not be populated, to avoid racy write, and to be
+		// consistent with how trailers are normally empty when one does not
+		// read to EOF.
+		if got := res.Trailer.Get("X-Test"); got != "" {
+			t.Error("drained response body unexpectedly has populated trailers")
+		}
+
+		// The trailer must still have been consumed from the connection, or
+		// the connection would not be reusable.
+		req, _ = NewRequest("GET", "http://example.tld/next", nil)
+		rt = tt.roundTrip(req)
+		if got := conn.readRequest().URL.Path; got != "/next" {
+			t.Fatalf("request path = %q, want /next", got)
+		}
+		conn.writeMessage(
+			"HTTP/1.1 200 OK",
+			"Content-Length: 0",
+			"",
+		)
+		rt.wantStatus(200)
+	})
+}
+
 func TestValidateClientRequestTrailers(t *testing.T) {
 	run(t, testValidateClientRequestTrailers)
 }
@@ -7871,4 +8187,23 @@ func testIssue61474(t *testing.T, mode testMode) {
 			}
 		})
 	}
+}
+
+// After Body.Close returns, the Response belongs to the caller. readLoop
+// used to read resp.ContentLength after letting Close return; run with -race.
+func TestTransportResponseWriteAfterEarlyClose(t *testing.T) {
+	run(t, testTransportResponseWriteAfterEarlyClose, []testMode{http1Mode})
+}
+func testTransportResponseWriteAfterEarlyClose(t *testing.T, mode testMode) {
+	cst := newClientServerTest(t, mode, HandlerFunc(func(w ResponseWriter, r *Request) {
+		io.WriteString(w, "hello")
+	}))
+	res, err := cst.c.Get(cst.ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := res.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res.ContentLength = 0
 }

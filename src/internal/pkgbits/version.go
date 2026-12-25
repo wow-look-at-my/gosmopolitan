@@ -1,4 +1,4 @@
-// Copyright 2021 The Go Authors. All rights reserved.
+// Copyright 2024 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
@@ -43,6 +43,11 @@ const (
 	// V6: a parameter default may be a struct literal of constants, and a
 	// variable carries its readonly bit
 	V6
+
+	// V7: encodes the index of methods to preserve relative order
+	// of nongeneric and generic methods (go.dev/issue/81188).
+	// Upstream writes the same field at its own V5.
+	V7
 
 	numVersions = iota
 )
@@ -94,6 +99,10 @@ const (
 	// "readonly var".
 	ReadonlyVars
 
+	// Method index is encoded to preserve relative order of
+	// nongeneric and generic methods.
+	PreserveMethodOrder
+
 	numFields = iota
 )
 
@@ -106,6 +115,7 @@ var introduced = [numFields]Version{
 	ParamDefaults:       V5,
 	StructParamDefaults: V6,
 	ReadonlyVars:        V6,
+	PreserveMethodOrder: V7,
 }
 
 // removed is the version a field was removed in or 0 for fields

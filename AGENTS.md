@@ -245,7 +245,7 @@ cd testdata/ape/apetest && FIZZBUZZ_BIN=/tmp/fizzbuzz.com FSNOTIFYPROBE_BIN=/tmp
 ```bash
 git fetch --no-tags https://github.com/golang/go.git refs/tags/goX.Y.Z:refs/tags/goX.Y.Z
 git merge goX.Y.Z -m "all: merge goX.Y.Z into cosmo"
-printf 'goX.Y.Zcosmo\n' > VERSION      # the one habitual conflict; drop upstream's "time" line
+printf 'goX.Y.Z-cosmo.r999\n' > VERSION   # the one habitual conflict; drop upstream's "time" line
 cd src && ./make.bash
 export PATH="$PWD/../bin:$PATH"
 GOOS=cosmo GOARCH=amd64 go build std && GOOS=cosmo GOARCH=arm64 go build std
@@ -292,7 +292,9 @@ One build has one owner. The first go command opens the directory and serves it 
 | `src/cmd/vendor/github.com/pierrec/lz4/v4` | the cache's wire framing |
 | `src/cmd/vendor/golang.org/x/tools` | gosmopolitan_tools, the org's x/tools |
 
-Consequences to know. **Clone with `--recurse-submodules`**, or `cmd/go` will not build. CI checks out with `wow-look-at-my/actions@parallel-checkout#latest`. This fetches every submodule at once and puts each org submodule on its branch head at the commit the run locked. Nobody moves the client by hand. `src/submodulebranch.bash` puts each org submodule on its branch head through `git submodule update --init --remote`.
+Consequences to know. **Clone with `--recurse-submodules`**, or `cmd/go` will not build. The `.syso` files are Git LFS objects. A build refuses an LFS pointer, so run `git lfs pull` in a clone that skips LFS. CI checks out with `wow-look-at-my/actions@parallel-checkout#latest`. This fetches every submodule at once and puts each org submodule on its branch head at the commit the run locked.
+
+Nobody moves the client by hand. `src/submodulebranch.bash` puts each org submodule on its branch head through `git submodule update --init --remote`.
 
 No build stamps a version: the committed version is the placeholder `vN.0.0`, and `dats/checks/org-unpinned.sh` keeps it that way.
 
@@ -313,7 +315,7 @@ export PATH="$PWD/go/bin:$PATH"
 
 Every slot uploads a `.tar.gz`, windows included: a GOROOT is a tree, buildhost stores one blob per os/arch, and it serves `&fmt=zip` and the. So distpack drops upstream's windows-only `.zip`. The publish-only VERSION stamp (`go<base>.r<run_number>`) names each release. The build cache's hash salt leaves out every such stamp, the one in the committed VERSION included. A new release keeps the shared cache, and it shares that cache with a build from source. A changed compiler or linker still gets new keys from its tool ID.
 
-The committed VERSION stays `go1.27.0-cosmo`. macOS Intel and linux/arm64 build from source. Depth — the three-job publish flow, the draft-on-failure guarantee, `GOTOOLCHAIN`, pinning with `?v=N`, and the rest of the consumer gotchas: docs/INSTALL.md.
+The committed VERSION stays `go1.27.5-cosmo.r999`. macOS Intel and linux/arm64 build from source. Depth — the three-job publish flow, the draft-on-failure guarantee, `GOTOOLCHAIN`, pinning with `?v=N`, and the rest of the consumer gotchas: docs/INSTALL.md.
 
 ## Updating vendored golang.org/x modules in src/ (Dependabot is disabled here)
 

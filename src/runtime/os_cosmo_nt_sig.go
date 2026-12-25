@@ -222,6 +222,12 @@ func ntSigtrampGo(ep *ntExceptionPointers, kind int32) int32 {
 		return _NT_EXCEPTION_CONTINUE_SEARCH
 	}
 
+	// NT delivers an exception on the stack of the goroutine that faulted. An
+	// SP below that stack means NT wrote over the next goroutine's stack.
+	if gp != gp.m.g0 && gp.stack.lo != 0 && sys.GetCallerSP() < gp.stack.lo {
+		throw("exception dispatched below goroutine stack bottom")
+	}
+
 	var fn func(info *ntExceptionRecord, r *ntContext, gp *g) int32
 	switch kind {
 	case ntCallbackVEH:
