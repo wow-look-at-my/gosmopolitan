@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # 'go list -mod=vendor' should succeed even when go.mod contains redundant
 # requirements. Verifies #47565.
 go list -mod=vendor

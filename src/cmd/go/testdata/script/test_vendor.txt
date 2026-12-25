@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # In GOPATH mode, vendored packages can replace std packages.
 env GO111MODULE=off
 cd vend/hello

@@ -9,10 +9,13 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"cmd/go/internal/base"
+
+	"golang.org/x/mod/modfile"
 )
 
 // OrgPrefix names the module path prefix of this org.
@@ -21,13 +24,29 @@ const OrgPrefix = "github.com/wow-look-at-my/"
 // OptIn is the line a module outside the org writes in its own go.mod to ask this toolchain.
 const OptIn = "//go:gendep"
 
-// Allowed reports whether the directives of the module at modroot, whose path
-// is mod, may run.
+// Allowed reports whether the directives of the module at modroot, fetched
+// from the path mod, may run. The name in its go.mod decides.
 func Allowed(modroot, mod string) bool {
+	if name := DeclaredName(modroot); name != "" {
+		mod = name
+	}
 	if strings.HasPrefix(mod, OrgPrefix) {
 		return true
 	}
 	return optedIn(modroot)
+}
+
+// DeclaredName returns the name in the go.mod file at modroot, or "" when there
+// is none.
+func DeclaredName(modroot string) string {
+	data, err := os.ReadFile(filepath.Join(modroot, "go.mod"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	if err != nil {
+		base.Fatalf("go: %v", err)
+	}
+	return modfile.ModulePath(data)
 }
 
 // optedIn reports whether the go.mod at modroot carries the opt-in line. A

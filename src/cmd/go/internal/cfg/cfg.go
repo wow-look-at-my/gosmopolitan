@@ -75,6 +75,7 @@ var (
 	BuildMod               string                  // -mod flag
 	BuildModExplicit       bool                    // whether -mod was set explicitly
 	BuildModReason         string                  // reason -mod was set, if set by default
+	TestVendor             bool                    // set by the test binary of cmd/go alone, for the vendoring that GOROOT uses
 	BuildLinkshared        bool                    // -linkshared flag
 	BuildMSan              bool                    // -msan flag
 	BuildASan              bool                    // -asan flag

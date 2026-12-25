@@ -1,0 +1,116 @@
+# A copy of a dependency does not build. Each error says what to do in place of it.
+
+env GO111MODULE=on
+
+# No command makes a copy.
+cd $WORK/m
+! go mod vendor
+stderr '^go: go mod vendor: this toolchain builds no copy of a dependency$'
+stderr 'fork its repository: go get FORK'
+! exists vendor
+
+# No flag builds from one, inside a module or outside.
+! go build -mod=vendor .
+stderr '-mod=vendor: this toolchain builds no copy'
+env GOFLAGS=-mod=vendor
+! go build .
+stderr '-mod=vendor: this toolchain builds no copy'
+env GOFLAGS=
+cd $WORK
+! go run -mod=vendor hello.go
+stderr '-mod=vendor: this toolchain builds no copy'
+
+# A copy that is there stops each command that builds, whatever -mod says.
+cd $WORK/copied
+! go build .
+stderr '^go: vendor: this toolchain builds no copy of a dependency$'
+! go build -mod=mod .
+stderr '^go: vendor: this toolchain builds no copy'
+! go test ./...
+stderr '^go: vendor: this toolchain builds no copy'
+! go vet .
+stderr '^go: vendor: this toolchain builds no copy'
+
+# The commands that put go.mod in order still run.
+go mod tidy
+go mod download
+rm vendor
+go build .
+
+# An old go line does not let a copy through.
+cd $WORK/old
+! go build .
+stderr '^go: vendor: this toolchain builds no copy'
+
+# Nor does a copy in a directory below the root.
+cd $WORK/nested
+! go build ./...
+stderr 'sub.vendor: this toolchain builds no copy'
+
+# Other languages use the name too.
+cd $WORK/php
+go build ./...
+
+# GOPATH mode has the same rule.
+env GO111MODULE=off
+env GOPATH=$WORK/gopath2
+cd $WORK/gopath2/src/p
+! go build .
+stderr 'p/vendor/q is a copy of q: this toolchain builds no copy'
+
+-- $WORK/hello.go --
+package main
+
+func main() {}
+-- $WORK/m/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/m/m.go --
+package m
+-- $WORK/copied/go.mod --
+module example.com/m
+
+go 1.21
+
+require rsc.io/quote v1.5.2
+-- $WORK/copied/m.go --
+package m
+
+import _ "rsc.io/quote"
+-- $WORK/copied/vendor/modules.txt --
+# rsc.io/quote v1.5.2
+## explicit
+rsc.io/quote
+-- $WORK/copied/vendor/rsc.io/quote/quote.go --
+package quote
+-- $WORK/old/go.mod --
+module example.com/m
+
+go 1.12
+-- $WORK/old/m.go --
+package m
+-- $WORK/old/vendor/rsc.io/quote/quote.go --
+package quote
+-- $WORK/nested/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/nested/sub/sub.go --
+package sub
+-- $WORK/nested/sub/vendor/rsc.io/quote/quote.go --
+package quote
+-- $WORK/php/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/php/m.go --
+package m
+-- $WORK/php/vendor/autoload.php --
+<?php
+-- $WORK/gopath2/src/p/p.go --
+package p
+
+import _ "q"
+-- $WORK/gopath2/src/p/vendor/q/q.go --
+package q

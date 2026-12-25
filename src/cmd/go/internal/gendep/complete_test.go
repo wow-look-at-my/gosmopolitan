@@ -252,6 +252,8 @@ func TestAllowedRunsTheOrgAndWhoeverAsked(test *testing.T) {
 		{"a stranger that asked", "example.com/m", "module example.com/m\n\n" + OptIn + "\n", true},
 		{"an indented ask", "example.com/m", "module example.com/m\n\t" + OptIn + "\t\n", true},
 		{"a go.mod that only mentions it", "example.com/m", "// this module does not use " + OptIn + " yet\nmodule example.com/m\n", false},
+		{"the org's fork of a stranger", OrgPrefix + "go-m", "module example.com/m\n", false},
+		{"the org's fork that asked", OrgPrefix + "go-m", "module example.com/m\n\n" + OptIn + "\n", true},
 		{"a name that opens with the org's", "github.com/wow-look-at-my-not/m", "module github.com/wow-look-at-my-not/m\n", false},
 	}
 	for _, tcase := range cases {

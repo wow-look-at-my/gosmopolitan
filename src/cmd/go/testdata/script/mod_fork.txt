@@ -1,0 +1,226 @@
+# A fork is a module at a path that is not the name its go.mod file declares.
+# It works as it is: nobody renames it, and no import changes.
+
+env GO111MODULE=on
+
+# The original.
+cd $WORK/m
+go get rsc.io/quote@v1.5.2
+go run .
+stdout 'Hello, world.'
+
+# go get takes the path of the fork.
+go get example.com/fork/quote@v1.5.3
+stderr '^go: building rsc.io/quote from its fork example.com/fork/quote@v1.5.3$'
+grep '^replace rsc.io/quote => example.com/fork/quote v1.5.3$' go.mod
+grep 'rsc.io/quote v1.5.2' go.mod
+! grep 'require example.com/fork' go.mod
+go run .
+stdout 'Hello from the fork.'
+go list -m rsc.io/quote
+stdout '^rsc.io/quote v1.5.2 => example.com/fork/quote v1.5.3$'
+
+# It is stable: tidy and a readonly build change nothing.
+go mod tidy
+cp go.mod $WORK/tidy.mod
+go build -mod=readonly .
+go mod tidy
+cmp go.mod $WORK/tidy.mod
+go mod verify
+
+# A second go get moves to the newer version, and none goes back to the original.
+go get example.com/fork/quote
+grep '^replace rsc.io/quote => example.com/fork/quote v1.5.4$' go.mod
+go run .
+stdout 'Hello from the newer fork.'
+go get example.com/fork/quote@none
+! grep 'example.com/fork' go.mod
+go mod tidy
+go run .
+stdout 'Hello, world.'
+
+# The path of a package in the fork works too, and needs no earlier requirement.
+cd $WORK/fresh
+go get example.com/fork/quote/extra@v1.5.3
+grep '^replace rsc.io/quote => example.com/fork/quote v1.5.3$' go.mod
+go run .
+stdout 'Hello from the fork. And more.'
+
+# Without the fork, nothing is left of a requirement that only it met.
+cp go.mod fork.mod
+go get example.com/fork/quote@none
+! grep 'quote' go.mod
+cp fork.mod go.mod
+
+# A require line on the path of the fork means the same. A build takes it as it
+# is, and tidy writes the usual form.
+cd $WORK/byhand
+! go build .
+stderr 'go mod download example.com/fork/quote'
+go mod download example.com/fork/quote
+go build -mod=readonly .
+go list -m example.com/fork/quote
+stdout '=> example.com/fork/quote v1.5.3'
+cp go.mod $WORK/byhand.mod
+go run -mod=mod .
+stdout 'Hello from the fork.'
+cp $WORK/byhand.mod go.mod
+go run .
+stdout 'Hello from the fork.'
+go mod tidy
+cmp go.mod go.mod.tidy
+
+# go install and go run take a command at the path of the fork.
+cd $WORK/fresh
+go install example.com/fork/quote/cmd/hello@v1.5.3
+exec $GOPATH/bin/hello$GOEXE
+stdout 'Hello from the fork. And more.'
+go run example.com/fork/quote/cmd/hello@v1.5.3
+stdout 'Hello from the fork. And more.'
+go version -m $GOPATH/bin/hello$GOEXE
+stdout 'mod\s+rsc.io/quote\s+v1.5.3'
+stdout '=>\s+example.com/fork/quote\s+v1.5.3'
+
+# An import of the path of the fork says which path to import.
+cd $WORK/wrong
+go mod download rsc.io/quote
+! go build .
+stderr 'example.com/fork/quote is a fork of rsc.io/quote, whose packages keep their names: import rsc.io/quote/extra'
+! go mod tidy
+stderr 'import rsc.io/quote/extra'
+
+# Two answers for one module are an error.
+cd $WORK/both
+! go mod tidy
+stderr 'go.mod requires example.com/fork/quote, which is a fork of rsc.io/quote, and replaces rsc.io/quote with ../local: keep one of them'
+
+# A dependency outside the org cannot swap a module of the whole build. Its
+# requirement on a fork by path is for the main module to settle.
+cd $WORK/deep
+! go mod tidy
+stderr 'to build rsc.io/quote from this fork: go mod edit -replace=rsc.io/quote=example.com/fork/quote@v1.5.3'
+go mod edit -replace=rsc.io/quote=example.com/fork/quote@v1.5.3
+go mod tidy
+go run .
+stdout 'Hello from the fork.'
+
+-- $WORK/m/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/m/main.go --
+package main
+
+import (
+	"fmt"
+
+	"rsc.io/quote"
+)
+
+func main() { fmt.Println(quote.Hello()) }
+-- $WORK/fresh/go.mod --
+module example.com/m
+
+go 1.21
+-- $WORK/fresh/main.go --
+package main
+
+import (
+	"fmt"
+
+	"rsc.io/quote/extra"
+)
+
+func main() { fmt.Println(extra.Hello()) }
+-- $WORK/byhand/go.mod --
+module example.com/m
+
+go 1.21
+
+require example.com/fork/quote v1.5.3 // the one we patch
+-- $WORK/byhand/go.mod.tidy --
+module example.com/m
+
+go 1.21
+
+require rsc.io/quote v0.0.0-00010101000000-000000000000
+
+replace rsc.io/quote => example.com/fork/quote v1.5.3 // the one we patch
+-- $WORK/byhand/main.go --
+package main
+
+import (
+	"fmt"
+
+	"rsc.io/quote"
+)
+
+func main() { fmt.Println(quote.Hello()) }
+-- $WORK/wrong/go.mod --
+module example.com/m
+
+go 1.21
+
+require rsc.io/quote v1.5.2
+
+replace rsc.io/quote => example.com/fork/quote v1.5.3
+-- $WORK/wrong/main.go --
+package main
+
+import (
+	"fmt"
+
+	"example.com/fork/quote/extra"
+)
+
+func main() { fmt.Println(extra.Hello()) }
+-- $WORK/both/go.mod --
+module example.com/m
+
+go 1.21
+
+require example.com/fork/quote v1.5.3
+
+replace rsc.io/quote => ../local
+-- $WORK/local/go.mod --
+module rsc.io/quote
+
+go 1.21
+-- $WORK/local/quote.go --
+package quote
+-- $WORK/both/main.go --
+package main
+
+import _ "rsc.io/quote"
+
+func main() {}
+-- $WORK/deep/go.mod --
+module example.com/m
+
+go 1.21
+
+require example.com/dep v1.0.0
+
+replace example.com/dep v1.0.0 => ../dep
+-- $WORK/deep/main.go --
+package main
+
+import (
+	"fmt"
+
+	"example.com/dep"
+)
+
+func main() { fmt.Println(dep.Hello()) }
+-- $WORK/dep/go.mod --
+module example.com/dep
+
+go 1.21
+
+require example.com/fork/quote v1.5.3
+-- $WORK/dep/dep.go --
+package dep
+
+import "rsc.io/quote"
+
+func Hello() string { return quote.Hello() }

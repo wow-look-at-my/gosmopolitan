@@ -69,7 +69,7 @@ A command with no explicit `-mod` flag records that requirement and continues.
 ## What stays upstream
 
 - So does a workspace.
-- Vendor mode resolves nothing. `go.mod` and `vendor/modules.txt` both record the placeholder, and the vendored packages build as that version. That is how `src/cmd` builds, in CI as well.
+- Vendor mode, which only `src` and `src/cmd` of this repository have, resolves nothing. `go.mod` and `vendor/modules.txt` both record the placeholder, and the vendored packages build as that version. That is how `src/cmd` builds, in CI as well.
 - Modules that no org module declares follow the upstream rules exactly.
 
 `org_ci_build.txt` skips where a coding agent is an ancestor of the test, because the go command never makes a CI build there. `dats/checks/org-modules.dats` runs it on the runner. The unit tests for the lock are `src/cmd/go/internal/orgmod/runlock_test.go`.

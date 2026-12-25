@@ -6,7 +6,7 @@ A module zip carries no generated file. So a dependency that generates part of i
 
 A directive is a command the module's author wrote. Completing a module runs it on this machine. Nobody reads it first.
 
-- A module under `github.com/wow-look-at-my/` generates. That author is this fleet.
+- A module named `github.com/wow-look-at-my/...` generates. That author is this fleet. The name in `go.mod` counts, so an org fork of another library runs nothing until it asks (docs/FORKS.md).
 - Every other module generates only when its own `go.mod` carries a whole-line `//go:gendep` comment. The marker is the whole comment. A `go.mod` that mentions it in a sentence asks for nothing.
 - A module with no `go.mod` has nowhere to write the marker. It never generates unless its path is the org's.
 - A skipped module is named on stderr. The build compiles the zip as published. What a consumer sees is an undeclared symbol.

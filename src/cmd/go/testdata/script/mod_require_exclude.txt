@@ -1,3 +1,5 @@
+env TESTGO_VENDOR=1 # the vendoring that GOROOT uses
+
 # build with no newer version to satisfy exclude
 env GO111MODULE=on
 cp go.mod go.mod.orig
