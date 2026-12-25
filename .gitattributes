@@ -22,7 +22,7 @@ api/** linguist-vendored
 # Upstream Go's own trees stay as the Go team wrote them. A prose rule that
 # rewrote an upstream comment would conflict on every uprev merge. The files
 # the fork adds are its own and are judged: each is listed below, from
-# `git diff --name-only --diff-filter=A go1.27.0 HEAD -- src misc lib doc`.
+# `git diff --name-only --diff-filter=A go1.27.5 HEAD -- src misc lib doc`.
 # The test/ corpus stays whole: an errorcheck file's comments are its
 # expected diagnostics, and a rewrite there changes what the test checks.
 src/** linguist-vendored

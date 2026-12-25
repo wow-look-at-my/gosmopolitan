@@ -527,9 +527,6 @@ func TestHandshakeClientRSARC4(t *testing.T) {
 func TestHandshakeClientRSAAES128GCM(t *testing.T) {
 	config := testConfigClient.Clone()
 	config.CipherSuites = []uint16{TLS_RSA_WITH_AES_128_GCM_SHA256}
-	// The recorded handshake offers TLS 1.2 and 1.3 only, so say so. Every
-	// other client transcript here offers TLS 1.0 upwards.
-	config.MinVersion = VersionTLS12
 	test := &clientTest{
 		name:       "AES128-GCM-SHA256",
 		args:       []string{"-cipher", "AES128-GCM-SHA256"},
@@ -543,8 +540,6 @@ func TestHandshakeClientRSAAES128GCM(t *testing.T) {
 func TestHandshakeClientRSAAES256GCM(t *testing.T) {
 	config := testConfigClient.Clone()
 	config.CipherSuites = []uint16{TLS_RSA_WITH_AES_256_GCM_SHA384}
-	// See TestHandshakeClientRSAAES128GCM: this transcript offers TLS 1.2 up.
-	config.MinVersion = VersionTLS12
 	test := &clientTest{
 		name:       "AES256-GCM-SHA384",
 		args:       []string{"-cipher", "AES256-GCM-SHA384"},
@@ -1382,7 +1377,7 @@ func TestServerSelectingUnconfiguredApplicationProtocol(t *testing.T) {
 // sctsBase64 contains data from `openssl s_client -serverinfo 18 -connect ritter.vg:443`
 const sctsBase64 = "ABIBaQFnAHUApLkJkLQYWBSHuxOizGdwCjw1mAT5G9+443fNDsgN3BAAAAFHl5nuFgAABAMARjBEAiAcS4JdlW5nW9sElUv2zvQyPoZ6ejKrGGB03gjaBZFMLwIgc1Qbbn+hsH0RvObzhS+XZhr3iuQQJY8S9G85D9KeGPAAdgBo9pj4H2SCvjqM7rkoHUz8cVFdZ5PURNEKZ6y7T0/7xAAAAUeX4bVwAAAEAwBHMEUCIDIhFDgG2HIuADBkGuLobU5a4dlCHoJLliWJ1SYT05z6AiEAjxIoZFFPRNWMGGIjskOTMwXzQ1Wh2e7NxXE1kd1J0QsAdgDuS723dc5guuFCaR+r4Z5mow9+X7By2IMAxHuJeqj9ywAAAUhcZIqHAAAEAwBHMEUCICmJ1rBT09LpkbzxtUC+Hi7nXLR0J+2PmwLp+sJMuqK+AiEAr0NkUnEVKVhAkccIFpYDqHOlZaBsuEhWWrYpg2RtKp0="
 
-func TestHandshakClientSCTs(t *testing.T) {
+func TestHandshakeClientSCTs(t *testing.T) {
 	scts, err := base64.StdEncoding.DecodeString(sctsBase64)
 	if err != nil {
 		t.Fatal(err)
@@ -2817,6 +2812,8 @@ u58=
 }
 
 func TestTLS13ECHRejectionCallbacks(t *testing.T) {
+	// The ECH configuration uses X25519.
+	setPolicy(t, "all", "all")
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -2922,6 +2919,8 @@ func TestTLS13ECHRejectionCallbacks(t *testing.T) {
 }
 
 func TestECHTLS12Server(t *testing.T) {
+	// The ECH configuration uses X25519.
+	setPolicy(t, "all", "all")
 	clientConfig, serverConfig := testConfigClient.Clone(), testConfigServer.Clone()
 
 	serverConfig.MaxVersion = VersionTLS12

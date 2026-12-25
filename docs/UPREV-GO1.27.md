@@ -32,6 +32,15 @@ git show :3:<file> > <file>   # stage 3 is "theirs"
 - **`mkinlcall` takes both `loopDepth` and `profile`.** The fork threads the first for loop-aware inlining. Go1.27 added the second.
 - **wasm opcodes are a union.** The fork's threads-proposal atomics (0xFE) and upstream's SIMD (0xFD) both extend the same enum. `anames.go` is generated: check the union with `go run ../stringer.go -i a.out.go -o <tmp> -p wasm` and diff.
 
+## Rules a patch bump needs too
+
+- **A vendored module is a submodule here.** Upstream edits files inside it, so git reports a change/delete and a file/directory conflict. Remove upstream's files, restore the gitlink with `git reset HEAD -- <path>`, then check out the commit upstream vendors and `git add` the path.
+- **The x/tools line follows x/mod.** Each x/mod release requires an x/tools release. The `replace` line in `src/cmd/go.mod` names that x/tools release on its left side. The go.mod file, the go.sum file and modules.txt all name the same x/mod version. Upstream can vendor a pseudo-version that sorts below the x/mod this fork requires. Take the first tagged release that holds the change.
+- **A new export-data version is a fork version.** `internal/pkgbits` spends V5 and V6 on fork fields. Give an upstream field the next free number. Make the same change in gosmopolitan_tools on the branch of the same name. A new number only adds a version. The tools side can merge first.
+- **A Windows runtime fix has a second home.** `os_cosmo_nt_*.go` copies the shape of `os_windows.go` and `signal_windows.go`, and no conflict names it. Read `git diff <old tag> <new tag> -- 'src/runtime/*_windows.go'` against those files.
+- **A test that writes a package variable calls `t.Serial`.** `go vet` finds a direct write in a test function. It does not find one in a helper, so read upstream's new helpers.
+- **A `.syso` file must be the real object.** The go command refuses a file that is not an object. An LFS pointer is not one. Run `git lfs pull` before `make.bash` in a clone that skips LFS.
+
 ## Internal APIs a minor bump moves under the fork
 
 These break the build rather than a build tag, so `go build std` for cosmo is not enough on its own — build every port the fork.
