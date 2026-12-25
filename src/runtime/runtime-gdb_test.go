@@ -641,10 +641,24 @@ func TestGdbAutotmpTypes(t *testing.T) {
 		"-ex", "run",
 		"-ex", "step",
 		"-ex", "info types astruct",
+		// GDB hangs on the way out when it has to stop the inferior itself,
+		// the bug TestGdbBacktrace names (go.dev/issue/37405). It stops the
+		// inferior here, while it still answers, so that path is not taken.
+		"-ex", "kill",
 		gdbTarget(dir, "a.exe"),
 	}
 	gdbArgsFixup(args)
-	got, err := exec.Command("gdb", args...).CombinedOutput()
+	// A GDB that stops answering is the same bug, and a bare exec.Command
+	// leaves that hang the suite's one deadline: the runtime package's binary
+	// then dies 20m later, naming no test. Bound GDB to this test's own
+	// deadline and kill it, so the log says which command hung.
+	start := time.Now()
+	cmd = testenv.Command(t, "gdb", args...)
+	cmd.Cancel = func() error {
+		t.Logf("GDB command timed out after %v: %v", time.Since(start), cmd)
+		return cmd.Process.Kill()
+	}
+	got, err := cmd.CombinedOutput()
 	t.Logf("gdb output:\n%s", got)
 	if err != nil {
 		t.Fatalf("gdb exited with error: %v", err)
