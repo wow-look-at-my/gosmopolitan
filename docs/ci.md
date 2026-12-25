@@ -13,7 +13,6 @@ CI puts it first in the suite leg's step summary.
 **A dependency is never vendored.** The go command refuses it in every other module (docs/FORKS.md). Its source does not belong in this tree. A vendor directory writes each version down a second time in `modules.txt`. The gitlink writes it a third time. The go command then refuses to build when the three disagree.
 
 That duplication is what broke `cmd/go`.
-**A dependency is never vendored.** The go command refuses it in every other module (docs/FORKS.md). Its source does not belong in this tree. A vendor directory writes each version down a second time in `modules.txt`. The gitlink writes it a third time. The go command then refuses to build when the three disagree. That duplication is what broke `cmd/go`.
 
 `src/cmd` still builds in vendor mode today. Removing that is task work. It is not a licence to add anything to the vendor tree.
 
