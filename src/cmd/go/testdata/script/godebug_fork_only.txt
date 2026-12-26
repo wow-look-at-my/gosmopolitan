@@ -3,6 +3,22 @@ go build
 go list -f '{{.DefaultGODEBUG}}'
 ! stdout requires-go-toolchain
 
+# go test runs in a marked module only when go-toolchain starts it.
+! go test
+stderr 'go test does not run in module m, whose go.mod has godebug requires-go-toolchain=1: run go-toolchain'
+! go test -c
+stderr 'run go-toolchain'
+env GO_TOOLCHAIN_PIPELINE_TEST=1
+go test
+stdout 'no test files'
+env GO_TOOLCHAIN_PIPELINE_TEST=
+
+# A marked module of a workspace is refused too.
+env GOWORK=$WORK/gopath/src/ws/go.work
+! go test m
+stderr 'go test does not run in module m'
+env GOWORK=
+
 # It has one value.
 cp go.mod.zero go.mod
 ! go build
@@ -10,9 +26,22 @@ stderr 'go.mod:5: value for requires-go-toolchain= must be 1'
 
 # A source file cannot set it.
 cp go.mod.plain go.mod
+# Without the mark, go test runs.
+go test
+stdout 'no test files'
 cp directive.txt p.go
 ! go build
 stderr 'p.go:1:1: invalid //go:debug: unknown //go:debug setting "requires-go-toolchain"'
+
+-- ws/go.work --
+go 1.27
+
+use ..
+use ./other
+-- ws/other/go.mod --
+module other
+
+go 1.27
 
 -- go.mod --
 module m
