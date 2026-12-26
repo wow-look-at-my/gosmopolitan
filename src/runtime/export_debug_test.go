@@ -68,14 +68,25 @@ func InjectDebugCall(gp *g, fn any, regArgs *abi.RegArgs, stackArgs any, tkill f
 		// Wait for completion.
 		notetsleepg(&h.done, -1)
 		if h.err != "" {
+			// retryCallInject says the trap found the goroutine in a state it
+			// leaves by itself: queued, a stack copy or a preemption holding
+			// it, or a GC reading its stack (#49370). Wait for it to move on,
+			// and name the state when it does not.
+			if h.err == retryCallInject && i < 100 {
+				usleep(100)
+				Gosched()
+				continue
+			}
 			switch h.err {
+			case retryCallInject:
+				return nil, plainError("goroutine in unexpected state at call inject: " + statusName(h.status))
 			case "call not at safe point":
 				if returnOnUnsafePoint {
 					// This is for TestDebugCallUnsafePoint.
 					return nil, h.err
 				}
 				fallthrough
-			case "retry _Grunnable", "executing on Go runtime stack", "call from within the Go runtime":
+			case "executing on Go runtime stack", "call from within the Go runtime":
 				// These are transient states. Try to get out of them.
 				if i < 100 {
 					usleep(100)
@@ -89,6 +100,11 @@ func InjectDebugCall(gp *g, fn any, regArgs *abi.RegArgs, stackArgs any, tkill f
 	}
 }
 
+// retryCallInject is the error the trap handler sets when the goroutine it
+// found can leave that state by itself. It is a constant so the handler does
+// not allocate; InjectDebugCall turns h.status into the name it reports.
+const retryCallInject plainError = "retry"
+
 type debugCallHandler struct {
 	gp      *g
 	mp      *m
@@ -101,6 +117,7 @@ type debugCallHandler struct {
 	handleF func(info *siginfo, ctxt *sigctxt, gp2 *g) bool
 
 	err     plainError
+	status  uint32 // the goroutine state the last trap found
 	done    note
 	sigCtxt sigContext
 }
@@ -110,7 +127,7 @@ func (h *debugCallHandler) inject(info *siginfo, ctxt *sigctxt, gp2 *g) bool {
 	// a signal handler. Add the go:nowritebarrierrec annotation and restructure
 	// this to avoid write barriers.
 
-	switch h.gp.atomicstatus.Load() {
+	switch status := h.gp.atomicstatus.Load(); status {
 	case _Grunning:
 		if getg().m != h.mp {
 			println("trap on wrong M", getg().m, h.mp)
@@ -122,17 +139,33 @@ func (h *debugCallHandler) inject(info *siginfo, ctxt *sigctxt, gp2 *g) bool {
 		ctxt.setsigpc(uint64(abi.FuncPCABIInternal(debugCallV2)))
 		// Call injected. Switch to the debugCall protocol.
 		testSigtrap = h.handleF
-	case _Grunnable:
-		// Ask InjectDebugCall to pause for a bit and then try
-		// again to interrupt this goroutine.
-		h.err = plainError("retry _Grunnable")
-		notewakeup(&h.done)
 	default:
-		h.err = plainError("goroutine in unexpected state at call inject")
+		// Ask InjectDebugCall to pause for a bit and then try again to
+		// interrupt this goroutine, and keep the state for the error it
+		// reports if the goroutine never leaves it.
+		h.status = status
+		h.err = retryCallInject
 		notewakeup(&h.done)
 	}
 	// Resume execution.
 	return true
+}
+
+// statusName names the goroutine state a call injection found, for the error
+// that ends the wait. The scan bit is a modifier on the state, so it is
+// reported beside it.
+func statusName(status uint32) string {
+	scan := ""
+	if status&_Gscan != 0 {
+		scan = "scan "
+		status &^= _Gscan
+	}
+	if int(status) < len(gStatusStrings) {
+		if name := gStatusStrings[status]; name != "" {
+			return scan + name
+		}
+	}
+	return scan + "unknown"
 }
 
 func (h *debugCallHandler) handle(info *siginfo, ctxt *sigctxt, gp2 *g) bool {
